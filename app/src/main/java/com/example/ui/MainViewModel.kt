@@ -1,0 +1,275 @@
+package com.example.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.DashboardSummary
+import com.example.data.LitterRepository
+import com.example.data.model.DeepCleanLog
+import com.example.data.model.HistoryEntry
+import com.example.data.model.LitterBox
+import com.example.data.model.LogSource
+import com.example.data.model.PaletteId
+import com.example.data.model.ScoopLog
+import com.example.data.model.ThemeMode
+import com.example.data.model.UserPreferences
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class HistoryFilter(val label: String) {
+    ALL("All"),
+    SCOOPS("Scoops"),
+    DEEP_CLEANS("Deep Cleans")
+}
+
+sealed class UiEvent {
+    data class ShowMessage(val message: String) : UiEvent()
+    data class ShowScoopUndo(val message: String, val log: ScoopLog) : UiEvent()
+    data class ShowCleanUndo(val message: String, val log: DeepCleanLog) : UiEvent()
+}
+
+class MainViewModel(
+    private val repository: LitterRepository
+) : ViewModel() {
+
+    val preferencesState: StateFlow<UserPreferences> = repository.preferencesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
+
+    val dashboardState: StateFlow<DashboardSummary?> = repository.dashboardFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val boxesState: StateFlow<List<LitterBox>> = repository.boxesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val historyFilter = MutableStateFlow(HistoryFilter.ALL)
+    val selectedBoxFilterId = MutableStateFlow<Long?>(null)
+    val searchQuery = MutableStateFlow("")
+
+    val filteredHistory: StateFlow<List<HistoryEntry>> = combine(
+        repository.historyFlow,
+        historyFilter,
+        selectedBoxFilterId,
+        searchQuery
+    ) { entries, filter, boxFilterId, query ->
+        val trimmed = query.trim().lowercase()
+        entries.filter { entry ->
+            val typeOk = when (filter) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.SCOOPS -> entry is HistoryEntry.Scoop
+                HistoryFilter.DEEP_CLEANS -> entry is HistoryEntry.DeepClean
+            }
+            val boxOk = if (boxFilterId == null) {
+                true
+            } else {
+                entry is HistoryEntry.DeepClean && entry.log.boxId == boxFilterId
+            }
+            val queryOk = if (trimmed.isEmpty()) {
+                true
+            } else {
+                val noteMatch = entry.note.lowercase().contains(trimmed)
+                val extraMatch = when (entry) {
+                    is HistoryEntry.Scoop -> entry.log.quickTags.lowercase().contains(trimmed) || "scoop".contains(trimmed)
+                    is HistoryEntry.DeepClean -> entry.boxName.lowercase().contains(trimmed) || "clean".contains(trimmed)
+                }
+                noteMatch || extraMatch
+            }
+            typeOk && boxOk && queryOk
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allHistoryDates: StateFlow<Set<String>> = repository.scoopLogsFlow
+        .combine(repository.deepCleanLogsFlow) { scoops, cleans ->
+            (scoops.map { it.localDateIso } + cleans.map { it.localDateIso }).toSet()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private val _events = MutableSharedFlow<UiEvent>()
+    val events = _events.asSharedFlow()
+
+    fun scoopAll(
+        note: String = "",
+        tags: List<String> = emptyList(),
+        timestampMillis: Long = System.currentTimeMillis(),
+        dateIso: String? = null,
+        source: LogSource = LogSource.APP
+    ) {
+        viewModelScope.launch {
+            val saved = if (dateIso != null) {
+                repository.logScoop(note, tags, timestampMillis, dateIso, source)
+            } else {
+                repository.logScoop(note, tags, timestampMillis, source = source)
+            }
+            val count = boxesState.value.size.coerceAtLeast(1)
+            val msg = if (note.isNotBlank() || tags.isNotEmpty()) {
+                "All $count boxes scooped with note"
+            } else {
+                "All $count boxes scooped!"
+            }
+            _events.emit(UiEvent.ShowScoopUndo(msg, saved))
+        }
+    }
+
+    fun undoScoop(log: ScoopLog) {
+        viewModelScope.launch { repository.undoScoop(log) }
+    }
+
+    fun cleanBox(
+        box: LitterBox,
+        note: String = "",
+        tags: List<String> = emptyList(),
+        timestampMillis: Long = System.currentTimeMillis(),
+        dateIso: String? = null,
+        source: LogSource = LogSource.APP
+    ) {
+        viewModelScope.launch {
+            val saved = if (dateIso != null) {
+                repository.logDeepClean(box.id, note, tags, timestampMillis, dateIso, source)
+            } else {
+                repository.logDeepClean(box.id, note, tags, timestampMillis, source = source)
+            }
+            _events.emit(UiEvent.ShowCleanUndo("${box.name} deep clean logged", saved))
+        }
+    }
+
+    fun undoDeepClean(log: DeepCleanLog) {
+        viewModelScope.launch { repository.undoDeepClean(log) }
+    }
+
+    fun updateScoopEntry(log: ScoopLog) {
+        viewModelScope.launch {
+            repository.updateScoop(log)
+            _events.emit(UiEvent.ShowMessage("Scoop note updated"))
+        }
+    }
+
+    fun deleteScoopEntry(log: ScoopLog) {
+        viewModelScope.launch {
+            repository.deleteScoop(log)
+            _events.emit(UiEvent.ShowScoopUndo("Scoop log deleted", log))
+        }
+    }
+
+    fun restoreScoopEntry(log: ScoopLog) {
+        viewModelScope.launch {
+            repository.logScoop(
+                note = log.note,
+                tags = log.tagList(),
+                timestampMillis = log.timestampEpochMillis,
+                dateIso = log.localDateIso,
+                source = LogSource.entries.firstOrNull { it.name == log.source } ?: LogSource.MANUAL
+            )
+        }
+    }
+
+    fun updateCleanEntry(log: DeepCleanLog) {
+        viewModelScope.launch {
+            repository.updateDeepClean(log)
+            _events.emit(UiEvent.ShowMessage("Deep-clean note updated"))
+        }
+    }
+
+    fun deleteCleanEntry(log: DeepCleanLog) {
+        viewModelScope.launch {
+            repository.deleteDeepClean(log)
+            _events.emit(UiEvent.ShowCleanUndo("Deep-clean log deleted", log))
+        }
+    }
+
+    fun restoreCleanEntry(log: DeepCleanLog) {
+        viewModelScope.launch {
+            repository.logDeepClean(
+                boxId = log.boxId,
+                note = log.note,
+                timestampMillis = log.timestampEpochMillis,
+                dateIso = log.localDateIso,
+                source = LogSource.entries.firstOrNull { it.name == log.source } ?: LogSource.MANUAL
+            )
+        }
+    }
+
+    fun snoozeDaily(minutes: Int) {
+        viewModelScope.launch {
+            repository.snoozeDailyScoop(minutes)
+            val label = when {
+                minutes % 60 == 0 -> "${minutes / 60}h"
+                else -> "${minutes}m"
+            }
+            _events.emit(UiEvent.ShowMessage("Daily scoop snoozed for $label"))
+        }
+    }
+
+    fun cancelSnooze() {
+        viewModelScope.launch {
+            repository.cancelSnooze()
+            _events.emit(UiEvent.ShowMessage("Snooze canceled"))
+        }
+    }
+
+    fun saveBox(box: LitterBox) {
+        viewModelScope.launch {
+            repository.saveBox(box)
+            _events.emit(UiEvent.ShowMessage("${box.name} saved"))
+        }
+    }
+
+    fun deleteBox(box: LitterBox) {
+        viewModelScope.launch {
+            repository.deleteBox(box)
+            _events.emit(UiEvent.ShowMessage("${box.name} removed"))
+        }
+    }
+
+    fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch { repository.updateDailyReminder(enabled, hour, minute) }
+    }
+
+    fun setDefaultSnooze(minutes: Int) {
+        viewModelScope.launch { repository.updateDefaultSnooze(minutes) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { repository.updateDynamicColor(enabled) }
+    }
+
+    fun setPalette(palette: PaletteId) {
+        viewModelScope.launch { repository.updatePalette(palette) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { repository.updateThemeMode(mode) }
+    }
+
+    fun setDeepCleanReminderHour(hour: Int) {
+        viewModelScope.launch { repository.updateDeepCleanReminderHour(hour) }
+    }
+
+    fun dismissBanner() {
+        viewModelScope.launch { repository.dismissOnboardingBanner() }
+    }
+
+    suspend fun exportBackupJson(): String = repository.exportBackupJson()
+
+    fun importBackupJson(content: String) {
+        viewModelScope.launch {
+            val result = repository.importBackupJson(content)
+            result.onSuccess { count ->
+                _events.emit(UiEvent.ShowMessage("Imported $count log entries"))
+            }.onFailure {
+                _events.emit(UiEvent.ShowMessage("Could not read backup file"))
+            }
+        }
+    }
+
+    class Factory(private val repository: LitterRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MainViewModel(repository) as T
+        }
+    }
+}

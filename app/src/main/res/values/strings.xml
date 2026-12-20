@@ -1,0 +1,79 @@
+<resources>
+    <string name="app_name">ScoopLog</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">Today</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Notifications -->
+    <string name="channel_scoop_name">Daily Scoop Reminders</string>
+    <string name="channel_scoop_desc">Daily alerts to scoop your litter boxes with snooze options</string>
+    <string name="channel_deep_clean_name">Box Deep-Clean Reminders</string>
+    <string name="channel_deep_clean_desc">Less frequent alerts when an individual litter box needs a full wash and refill</string>
+    <string name="notif_scoop_title">Time to scoop all %1$d boxes</string>
+    <string name="notif_scoop_body">A quick daily scoop keeps your cats happy and fresh.</string>
+    <string name="notif_scoop_snoozed_title">Snoozed scoop reminder</string>
+    <string name="notif_scoop_snoozed_body">Ready to scoop all %1$d litter boxes now?</string>
+    <string name="notif_action_scooped">Scooped!</string>
+    <string name="notif_action_snooze_30">Snooze 30m</string>
+    <string name="notif_action_snooze_60">Snooze 1h</string>
+    <string name="notif_clean_title">Deep clean due: %1$s</string>
+    <string name="notif_clean_body">It has been %1$d days since this box was washed and refilled.</string>
+    <string name="notif_action_cleaned">Cleaned</string>
+    <string name="notif_action_snooze_tomorrow">Tomorrow</string>
+
+    <!-- Widgets -->
+    <string name="widget_quick_scoop_label">Quick Scoop</string>
+    <string name="widget_quick_scoop_desc">Daily scoop status for all boxes with one-tap Scoop and Snooze buttons.</string>
+    <string name="widget_boxes_label">Litter Boxes Overview</string>
+    <string name="widget_boxes_desc">Daily scoop status plus individual deep-clean countdowns for all 4 boxes.</string>
+    <string name="ic_notification_desc">ScoopLog notification</string>
+
+    <!-- Today screen -->
+    <string name="today_subtitle_all_done">All %1$d boxes are fresh today</string>
+    <string name="today_subtitle_due">Daily routine · %1$d boxes as one unit</string>
+    <string name="action_scoop_all">Scoop All %1$d Boxes</string>
+    <string name="action_scoop_again">Log Another Scoop</string>
+    <string name="action_add_note">Add Note</string>
+    <string name="action_snooze">Snooze</string>
+    <string name="action_cancel_snooze">Cancel snooze</string>
+    <string name="action_clean_box">Clean</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
+    <string name="action_enable_notifications">Enable Alerts</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="section_deep_cleans">Box Deep Cleans</string>
+    <string name="section_deep_cleans_sub">Tracked individually per box</string>
+    <string name="notif_banner_title">Turn on daily scoop alerts</string>
+    <string name="notif_banner_body">Get a gentle nudge at %1$s with quick snooze buttons in the notification shade.</string>
+
+    <!-- History screen -->
+    <string name="history_title">History &amp; Notes</string>
+    <string name="history_search_hint">Search notes or box names…</string>
+    <string name="history_empty_title">No logs yet</string>
+    <string name="history_empty_body">Tap Scoop on Today to start building your streak, or add a past log below.</string>
+    <string name="history_no_match_title">No matching entries</string>
+    <string name="history_no_match_body">Try clearing your search or switching filters.</string>
+    <string name="action_add_past_log">Add Log</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance &amp; Material You</string>
+    <string name="settings_dynamic_color">Dynamic wallpaper colors</string>
+    <string name="settings_dynamic_color_sub">Adapt app and widgets to your wallpaper palette</string>
+    <string name="settings_palette_label">Color Palette</string>
+    <string name="settings_theme_mode">Theme Mode</string>
+    <string name="settings_reminders">Daily Scoop Reminder</string>
+    <string name="settings_boxes">Litter Boxes</string>
+    <string name="settings_data">Private On-Device Backup</string>
+    <string name="settings_data_sub">All logs stay strictly on your device. Export or import a JSON backup anytime.</string>
+    <string name="settings_export">Export Backup</string>
+    <string name="settings_import">Import Backup</string>
+    <string name="settings_widgets">Home Screen Widgets</string>
+    <string name="settings_widgets_sub">Long-press your home screen, choose Widgets, then pick ScoopLog for Quick Scoop or Boxes Overview.</string>
+</resources>
