@@ -13,7 +13,6 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -88,7 +87,6 @@ class QuickScoopWidget : GlanceAppWidget() {
         val reminderText = prefs[WidgetStateKeys.REMINDER_TEXT] ?: "6:00 PM"
         val snoozedText = prefs[WidgetStateKeys.SNOOZED_TEXT] ?: ""
         val lastScoopTime = prefs[WidgetStateKeys.LAST_SCOOP_TIME] ?: ""
-        val snoozeMins = prefs[WidgetStateKeys.DEFAULT_SNOOZE_MINUTES] ?: 30
 
         val containerColor = if (scooped) {
             GlanceTheme.colors.primaryContainer
@@ -166,19 +164,6 @@ class QuickScoopWidget : GlanceAppWidget() {
                                 contentColor = GlanceTheme.colors.onPrimary
                             )
                         )
-                        if (!scooped) {
-                            Spacer(modifier = GlanceModifier.height(6.dp))
-                            Button(
-                                text = "+${snoozeMins}m",
-                                onClick = actionRunCallback<SnoozeWidgetAction>(
-                                    actionParametersOf(SnoozeWidgetAction.KEY_MINUTES to snoozeMins)
-                                ),
-                                colors = ButtonDefaults.buttonColors(
-                                    backgroundColor = GlanceTheme.colors.secondaryContainer,
-                                    contentColor = GlanceTheme.colors.onSecondaryContainer
-                                )
-                            )
-                        }
                     }
                 }
             } else {
@@ -238,19 +223,6 @@ class QuickScoopWidget : GlanceAppWidget() {
                                 contentColor = GlanceTheme.colors.onPrimary
                             )
                         )
-                        if (!scooped) {
-                            Spacer(modifier = GlanceModifier.width(6.dp))
-                            Button(
-                                text = "+${snoozeMins}m",
-                                onClick = actionRunCallback<SnoozeWidgetAction>(
-                                    actionParametersOf(SnoozeWidgetAction.KEY_MINUTES to snoozeMins)
-                                ),
-                                colors = ButtonDefaults.buttonColors(
-                                    backgroundColor = GlanceTheme.colors.secondaryContainer,
-                                    contentColor = GlanceTheme.colors.onSecondaryContainer
-                                )
-                            )
-                        }
                     }
                 }
             }

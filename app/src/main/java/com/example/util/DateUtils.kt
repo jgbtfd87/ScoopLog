@@ -137,7 +137,7 @@ object DateUtils {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        if (forceTomorrow || cal.timeInMillis <= nowMillis + 5_000L) {
+        if (forceTomorrow || cal.timeInMillis <= nowMillis) {
             cal.add(Calendar.DAY_OF_YEAR, 1)
         }
         return cal.timeInMillis

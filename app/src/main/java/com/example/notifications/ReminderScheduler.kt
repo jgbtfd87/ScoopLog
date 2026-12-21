@@ -7,20 +7,19 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.example.MainActivity
 import com.example.R
 import com.example.data.model.DeepCleanLog
 import com.example.data.model.LitterBox
 import com.example.data.model.UserPreferences
 import com.example.util.DateUtils
-import java.util.concurrent.TimeUnit
+import java.util.Calendar
 
 object ReminderScheduler {
 
@@ -39,14 +38,19 @@ object ReminderScheduler {
     const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
     const val EXTRA_BOX_ID = "extra_box_id"
 
+    const val SNOOZE_1H_MINUTES = 60
+    const val SNOOZE_6H_MINUTES = 360
+
     const val NOTIF_ID_DAILY_SCOOP = 1001
     private const val NOTIF_ID_DEEP_CLEAN_BASE = 2000
+
+    private const val REQ_SCOOP_CONTENT = 11
+    private const val REQ_SNOOZE_1H = 13
+    private const val REQ_SNOOZE_6H = 14
 
     private const val REQ_DAILY_SCOOP = 3001
     private const val REQ_SNOOZED_SCOOP = 3002
     private const val REQ_DEEP_CLEAN_BASE = 4000
-
-    private const val UNIQUE_PERIODIC_CHECK = "scooplog_periodic_check"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -58,6 +62,7 @@ object ReminderScheduler {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.channel_scoop_desc)
+                enableVibration(true)
             }
 
             val cleanChannel = NotificationChannel(
@@ -84,13 +89,47 @@ object ReminderScheduler {
         }
     }
 
-    fun schedulePeriodicSafetyCheck(context: Context) {
-        val request = PeriodicWorkRequestBuilder<ReminderCheckWorker>(6, TimeUnit.HOURS).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            UNIQUE_PERIODIC_CHECK,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return alarmManager.canScheduleExactAlarms()
+    }
+
+    fun createExactAlarmSettingsIntent(context: Context): Intent {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        }
+    }
+
+    private fun scheduleAlarmExactOrFallback(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        operation: PendingIntent
+    ) {
+        if (canScheduleExactAlarms(context)) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
+                return
+            } catch (_: SecurityException) {
+                // Fall back cleanly if exact alarm permission was revoked between check and call
+            }
+        }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
+    }
+
+    private fun truncateToMinuteBoundary(epochMillis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = epochMillis
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
     }
 
     fun scheduleNextDailyScoop(
@@ -116,7 +155,7 @@ object ReminderScheduler {
             minute = prefs.dailyReminderMinute,
             forceTomorrow = forceTomorrow
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, intent)
+        scheduleAlarmExactOrFallback(context, alarmManager, triggerAt, intent)
     }
 
     fun cancelDailyScoopAlarm(context: Context) {
@@ -142,8 +181,9 @@ object ReminderScheduler {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // Preserve exact relative snooze offset (now + 1h / now + 6h) without rounding to :00
         val safeTrigger = triggerAtEpochMillis.coerceAtLeast(System.currentTimeMillis() + 5_000L)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTrigger, intent)
+        scheduleAlarmExactOrFallback(context, alarmManager, safeTrigger, intent)
     }
 
     fun cancelSnoozedScoopAlarm(context: Context) {
@@ -172,7 +212,7 @@ object ReminderScheduler {
         val dueDateIso = DateUtils.addDaysIso(latestClean.localDateIso, box.deepCleanIntervalDays)
         val now = System.currentTimeMillis()
         val dueMillis = DateUtils.isoToEpochMillis(dueDateIso, prefs.deepCleanReminderHour, 0)
-        val triggerAt = if (dueMillis <= now + 5_000L) {
+        val triggerAt = if (dueMillis <= now) {
             DateUtils.nextDailyTriggerMillis(prefs.deepCleanReminderHour, 0, forceTomorrow = false, nowMillis = now)
         } else {
             dueMillis
@@ -191,7 +231,7 @@ object ReminderScheduler {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, intent)
+        scheduleAlarmExactOrFallback(context, alarmManager, truncateToMinuteBoundary(triggerAtMillis), intent)
     }
 
     fun cancelDeepCleanAlarm(context: Context, boxId: Long) {
@@ -213,83 +253,80 @@ object ReminderScheduler {
         NotificationManagerCompat.from(context).cancel(NOTIF_ID_DAILY_SCOOP)
     }
 
+    fun dismissActiveScoopNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIF_ID_DAILY_SCOOP)
+    }
+
     fun cancelDeepCleanNotification(context: Context, boxId: Long) {
         NotificationManagerCompat.from(context).cancel(NOTIF_ID_DEEP_CLEAN_BASE + boxId.toInt())
     }
 
     fun showScoopNotification(
         context: Context,
-        boxCount: Int,
+        @Suppress("UNUSED_PARAMETER") boxCount: Int,
         isSnoozed: Boolean
     ) {
         if (!hasNotificationPermission(context)) return
         createChannels(context)
 
-        val openIntent = PendingIntent.getActivity(
+        val scoopAllContentIntent = PendingIntent.getBroadcast(
             context,
-            10,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val scoopedAction = PendingIntent.getBroadcast(
-            context,
-            11,
+            REQ_SCOOP_CONTENT,
             Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_MARK_SCOOPED
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snooze30Action = PendingIntent.getBroadcast(
+        val snooze1hAction = PendingIntent.getBroadcast(
             context,
-            12,
+            REQ_SNOOZE_1H,
             Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_SNOOZE_SCOOP
-                putExtra(EXTRA_SNOOZE_MINUTES, 30)
+                putExtra(EXTRA_SNOOZE_MINUTES, SNOOZE_1H_MINUTES)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snooze60Action = PendingIntent.getBroadcast(
+        val snooze6hAction = PendingIntent.getBroadcast(
             context,
-            13,
+            REQ_SNOOZE_6H,
             Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_SNOOZE_SCOOP
-                putExtra(EXTRA_SNOOZE_MINUTES, 60)
+                putExtra(EXTRA_SNOOZE_MINUTES, SNOOZE_6H_MINUTES)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val count = boxCount.coerceAtLeast(1)
         val title = if (isSnoozed) {
             context.getString(R.string.notif_scoop_snoozed_title)
         } else {
-            context.getString(R.string.notif_scoop_title, count)
+            context.getString(R.string.notif_scoop_title)
         }
-        val body = if (isSnoozed) {
-            context.getString(R.string.notif_scoop_snoozed_body, count)
-        } else {
-            context.getString(R.string.notif_scoop_body)
-        }
+        val body = context.getString(R.string.notif_scoop_body)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_DAILY_SCOOP)
             .setSmallIcon(R.drawable.ic_stat_paw)
             .setContentTitle(title)
             .setContentText(body)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setOnlyAlertOnce(false)
+            .setSilent(false)
             .setAutoCancel(true)
-            .setContentIntent(openIntent)
-            .addAction(0, context.getString(R.string.notif_action_scooped), scoopedAction)
-            .addAction(0, context.getString(R.string.notif_action_snooze_30), snooze30Action)
-            .addAction(0, context.getString(R.string.notif_action_snooze_60), snooze60Action)
+            .setContentIntent(scoopAllContentIntent)
+            .addAction(0, context.getString(R.string.notif_action_snooze_1h), snooze1hAction)
+            .addAction(0, context.getString(R.string.notif_action_snooze_6h), snooze6hAction)
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_DAILY_SCOOP, notification)
+            val manager = NotificationManagerCompat.from(context)
+            // Cancel any stale instance first so the alert fires fresh sound/vibration on the channel
+            manager.cancel(NOTIF_ID_DAILY_SCOOP)
+            manager.notify(NOTIF_ID_DAILY_SCOOP, notification)
         }
     }
 
@@ -334,8 +371,13 @@ object ReminderScheduler {
             .setSmallIcon(R.drawable.ic_stat_paw)
             .setContentTitle(context.getString(R.string.notif_clean_title, box.name))
             .setContentText(context.getString(R.string.notif_clean_body, daysSinceClean))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setOnlyAlertOnce(false)
+            .setSilent(false)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .addAction(0, context.getString(R.string.notif_action_cleaned), cleanedAction)
@@ -343,7 +385,10 @@ object ReminderScheduler {
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_DEEP_CLEAN_BASE + box.id.toInt(), notification)
+            val notifId = NOTIF_ID_DEEP_CLEAN_BASE + box.id.toInt()
+            val manager = NotificationManagerCompat.from(context)
+            manager.cancel(notifId)
+            manager.notify(notifId, notification)
         }
     }
 }

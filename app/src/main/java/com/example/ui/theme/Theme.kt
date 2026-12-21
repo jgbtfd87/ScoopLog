@@ -9,13 +9,17 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.data.model.PaletteId
 import com.example.data.model.ThemeMode
+
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 val ScoopLogShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -60,10 +64,12 @@ fun ScoopLogTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = ScoopLogTypography,
-        shapes = ScoopLogShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = ScoopLogTypography,
+            shapes = ScoopLogShapes,
+            content = content
+        )
+    }
 }

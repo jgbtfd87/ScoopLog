@@ -3,6 +3,8 @@ package com.example.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import com.example.R
 import com.example.ScoopLogApplication
 import com.example.data.model.LogSource
 import com.example.util.DateUtils
@@ -10,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -49,11 +52,28 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
 
                     ReminderScheduler.ACTION_MARK_SCOOPED -> {
+                        ReminderScheduler.cancelScoopNotifications(context)
                         repo.logScoop(source = LogSource.NOTIFICATION)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context.applicationContext,
+                                context.getString(R.string.notif_scoop_logged_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
 
                     ReminderScheduler.ACTION_SNOOZE_SCOOP -> {
-                        val minutes = intent.getIntExtra(ReminderScheduler.EXTRA_SNOOZE_MINUTES, 30)
+                        ReminderScheduler.dismissActiveScoopNotification(context)
+                        val rawMinutes = intent.getIntExtra(
+                            ReminderScheduler.EXTRA_SNOOZE_MINUTES,
+                            ReminderScheduler.SNOOZE_1H_MINUTES
+                        )
+                        val minutes = if (rawMinutes == ReminderScheduler.SNOOZE_6H_MINUTES) {
+                            ReminderScheduler.SNOOZE_6H_MINUTES
+                        } else {
+                            ReminderScheduler.SNOOZE_1H_MINUTES
+                        }
                         repo.snoozeDailyScoop(minutes)
                     }
 
@@ -100,9 +120,13 @@ class ReminderReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
-            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
-        ) return
+        val action = intent.action
+        val isSupported = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        if (!isSupported) return
 
         val pendingResult = goAsync()
         val app = context.applicationContext as ScoopLogApplication
@@ -110,7 +134,6 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 ReminderScheduler.createChannels(context)
                 app.repository.rescheduleAllReminders()
-                ReminderScheduler.schedulePeriodicSafetyCheck(context)
                 com.example.widget.WidgetSyncManager.syncAll(context)
             } finally {
                 pendingResult.finish()

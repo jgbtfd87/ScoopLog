@@ -11,13 +11,12 @@
     <string name="channel_scoop_desc">Daily alerts to scoop your litter boxes with snooze options</string>
     <string name="channel_deep_clean_name">Box Deep-Clean Reminders</string>
     <string name="channel_deep_clean_desc">Less frequent alerts when an individual litter box needs a full wash and refill</string>
-    <string name="notif_scoop_title">Time to scoop all %1$d boxes</string>
-    <string name="notif_scoop_body">A quick daily scoop keeps your cats happy and fresh.</string>
-    <string name="notif_scoop_snoozed_title">Snoozed scoop reminder</string>
-    <string name="notif_scoop_snoozed_body">Ready to scoop all %1$d litter boxes now?</string>
-    <string name="notif_action_scooped">Scooped!</string>
-    <string name="notif_action_snooze_30">Snooze 30m</string>
-    <string name="notif_action_snooze_60">Snooze 1h</string>
+    <string name="notif_scoop_title">ScoopLog — Due</string>
+    <string name="notif_scoop_snoozed_title">ScoopLog — Snoozed</string>
+    <string name="notif_scoop_body">Tap to scoop all</string>
+    <string name="notif_scoop_logged_toast">Scooped all boxes</string>
+    <string name="notif_action_snooze_1h">Snooze 1h</string>
+    <string name="notif_action_snooze_6h">Snooze 6h</string>
     <string name="notif_clean_title">Deep clean due: %1$s</string>
     <string name="notif_clean_body">It has been %1$d days since this box was washed and refilled.</string>
     <string name="notif_action_cleaned">Cleaned</string>
@@ -25,7 +24,7 @@
 
     <!-- Widgets -->
     <string name="widget_quick_scoop_label">Quick Scoop</string>
-    <string name="widget_quick_scoop_desc">Daily scoop status for all boxes with one-tap Scoop and Snooze buttons.</string>
+    <string name="widget_quick_scoop_desc">Daily scoop status for all boxes with a one-tap Scoop button.</string>
     <string name="widget_boxes_label">Litter Boxes Overview</string>
     <string name="widget_boxes_desc">Daily scoop status plus individual deep-clean countdowns for all 4 boxes.</string>
     <string name="ic_notification_desc">ScoopLog notification</string>
@@ -36,7 +35,6 @@
     <string name="action_scoop_all">Scoop All %1$d Boxes</string>
     <string name="action_scoop_again">Log Another Scoop</string>
     <string name="action_add_note">Add Note</string>
-    <string name="action_snooze">Snooze</string>
     <string name="action_cancel_snooze">Cancel snooze</string>
     <string name="action_clean_box">Clean</string>
     <string name="action_undo">Undo</string>
@@ -67,8 +65,12 @@
     <string name="settings_dynamic_color">Dynamic wallpaper colors</string>
     <string name="settings_dynamic_color_sub">Adapt app and widgets to your wallpaper palette</string>
     <string name="settings_palette_label">Color Palette</string>
+    <string name="settings_palette_dynamic_hint">Tap swatch to apply</string>
     <string name="settings_theme_mode">Theme Mode</string>
     <string name="settings_reminders">Daily Scoop Reminder</string>
+    <string name="settings_exact_alarm_title">Exact-time delivery</string>
+    <string name="settings_exact_alarm_sub">Allow exact alarms so reminders fire right on the minute</string>
+    <string name="settings_exact_alarm_action">Allow</string>
     <string name="settings_boxes">Litter Boxes</string>
     <string name="settings_data">Private On-Device Backup</string>
     <string name="settings_data_sub">All logs stay strictly on your device. Export or import a JSON backup anytime.</string>

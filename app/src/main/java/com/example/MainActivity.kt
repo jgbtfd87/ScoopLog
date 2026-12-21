@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -68,7 +72,6 @@ import com.example.ui.components.EditBoxSheet
 import com.example.ui.components.EditHistoryEntrySheet
 import com.example.ui.components.ReminderTimePickerDialog
 import com.example.ui.components.ScoopNoteSheet
-import com.example.ui.components.SnoozeSheet
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
@@ -124,8 +127,27 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
     val selectedBoxFilterId by viewModel.selectedBoxFilterId.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasNotifPermission by remember {
         mutableStateOf(ReminderScheduler.hasNotificationPermission(context))
+    }
+    var canScheduleExactAlarms by remember {
+        mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPermission = ReminderScheduler.hasNotificationPermission(context)
+                val exactNow = ReminderScheduler.canScheduleExactAlarms(context)
+                if (exactNow && !canScheduleExactAlarms) {
+                    viewModel.rescheduleReminders()
+                }
+                canScheduleExactAlarms = exactNow
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -181,7 +203,6 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
 
     // Active modal sheet / dialog state
     var showScoopNoteSheet by remember { mutableStateOf(false) }
-    var showSnoozeSheet by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var cleanTargetBox by remember { mutableStateOf<LitterBox?>(null) }
     var editBoxTarget by remember { mutableStateOf<Pair<Boolean, LitterBox?>>(false to null) }
@@ -325,7 +346,6 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                                     onDismissBanner = { viewModel.dismissBanner() },
                                     onQuickScoop = { viewModel.scoopAll() },
                                     onOpenScoopNote = { showScoopNoteSheet = true },
-                                    onOpenSnooze = { showSnoozeSheet = true },
                                     onCancelSnooze = { viewModel.cancelSnooze() },
                                     onOpenTimePicker = { showTimePicker = true },
                                     onCleanBox = { cleanTargetBox = it },
@@ -356,9 +376,17 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                                 preferences = preferences,
                                 boxes = boxes,
                                 hasNotificationPermission = hasNotifPermission,
+                                canScheduleExactAlarms = canScheduleExactAlarms,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                onOpenExactAlarmSettings = {
+                                    runCatching {
+                                        context.startActivity(
+                                            ReminderScheduler.createExactAlarmSettingsIntent(context)
+                                        )
                                     }
                                 },
                                 onToggleDynamicColor = { viewModel.setDynamicColor(it) },
@@ -372,7 +400,6 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                                     )
                                 },
                                 onOpenTimePicker = { showTimePicker = true },
-                                onSelectDefaultSnooze = { viewModel.setDefaultSnooze(it) },
                                 onSelectDeepCleanHour = { viewModel.setDeepCleanReminderHour(it) },
                                 onEditBox = { editBoxTarget = true to it },
                                 onAddBox = { editBoxTarget = true to null },
@@ -400,25 +427,6 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                 onConfirm = { note, tags, dateIso, ts ->
                     showScoopNoteSheet = false
                     viewModel.scoopAll(note = note, tags = tags, timestampMillis = ts, dateIso = dateIso)
-                }
-            )
-        }
-
-        if (showSnoozeSheet) {
-            val isSnoozed = preferences.isSnoozeActive()
-            val snoozedUntil = if (isSnoozed) DateUtils.formatTimeMillis(preferences.snoozedUntilEpochMillis) else ""
-            SnoozeSheet(
-                defaultMinutes = preferences.defaultSnoozeMinutes,
-                isSnoozeActive = isSnoozed,
-                snoozedUntilLabel = snoozedUntil,
-                onDismiss = { showSnoozeSheet = false },
-                onSelectMinutes = { mins ->
-                    showSnoozeSheet = false
-                    viewModel.snoozeDaily(mins)
-                },
-                onCancelSnooze = {
-                    showSnoozeSheet = false
-                    viewModel.cancelSnooze()
                 }
             )
         }

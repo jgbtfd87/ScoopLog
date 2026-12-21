@@ -193,21 +193,16 @@ class MainViewModel(
         }
     }
 
-    fun snoozeDaily(minutes: Int) {
-        viewModelScope.launch {
-            repository.snoozeDailyScoop(minutes)
-            val label = when {
-                minutes % 60 == 0 -> "${minutes / 60}h"
-                else -> "${minutes}m"
-            }
-            _events.emit(UiEvent.ShowMessage("Daily scoop snoozed for $label"))
-        }
-    }
-
     fun cancelSnooze() {
         viewModelScope.launch {
             repository.cancelSnooze()
             _events.emit(UiEvent.ShowMessage("Snooze canceled"))
+        }
+    }
+
+    fun rescheduleReminders() {
+        viewModelScope.launch {
+            repository.rescheduleAllReminders()
         }
     }
 
@@ -227,10 +222,6 @@ class MainViewModel(
 
     fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int) {
         viewModelScope.launch { repository.updateDailyReminder(enabled, hour, minute) }
-    }
-
-    fun setDefaultSnooze(minutes: Int) {
-        viewModelScope.launch { repository.updateDefaultSnooze(minutes) }
     }
 
     fun setDynamicColor(enabled: Boolean) {

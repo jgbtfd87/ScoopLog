@@ -21,7 +21,6 @@ class ScoopLogApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ReminderScheduler.createChannels(this)
-        ReminderScheduler.schedulePeriodicSafetyCheck(this)
         applicationScope.launch {
             repository.ensureDefaultBoxes()
             repository.rescheduleAllReminders()

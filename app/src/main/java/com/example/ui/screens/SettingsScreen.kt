@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -48,6 +50,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +59,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -63,7 +69,13 @@ import com.example.data.model.LitterBox
 import com.example.data.model.PaletteId
 import com.example.data.model.ThemeMode
 import com.example.data.model.UserPreferences
+import com.example.ui.components.accentFilterChipBorder
+import com.example.ui.components.accentFilterChipColors
 import com.example.ui.components.boxIconVector
+import com.example.ui.components.cardHairlineBorder
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.contrastInkFor
+import com.example.ui.theme.paletteSwatchColor
 import com.example.util.DateUtils
 import com.example.widget.BoxesOverviewWidgetReceiver
 import com.example.widget.QuickScoopWidgetReceiver
@@ -74,13 +86,14 @@ fun SettingsScreen(
     preferences: UserPreferences,
     boxes: List<LitterBox>,
     hasNotificationPermission: Boolean,
+    canScheduleExactAlarms: Boolean,
     onRequestNotificationPermission: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectPalette: (PaletteId) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDailyReminder: (Boolean) -> Unit,
     onOpenTimePicker: () -> Unit,
-    onSelectDefaultSnooze: (Int) -> Unit,
     onSelectDeepCleanHour: (Int) -> Unit,
     onEditBox: (LitterBox) -> Unit,
     onAddBox: () -> Unit,
@@ -91,6 +104,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val isDark = LocalIsDarkTheme.current
+    val cardBorder = cardHairlineBorder()
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -113,9 +128,10 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Outlined.Palette,
@@ -159,65 +175,84 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = if (preferences.dynamicColorEnabled && supportsDynamic) {
-                                "${stringResource(R.string.settings_palette_label)} (turn off Dynamic to apply)"
-                            } else {
-                                stringResource(R.string.settings_palette_label)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PaletteId.entries.forEach { palette ->
-                                val selected = preferences.selectedPalette == palette
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            if (preferences.dynamicColorEnabled && supportsDynamic) {
-                                                onToggleDynamicColor(false)
-                                            }
-                                            onSelectPalette(palette)
-                                        }
-                                        .padding(4.dp)
-                                        .testTag("palette_swatch_${palette.name.lowercase()}")
+                            Text(
+                                text = "${stringResource(R.string.settings_palette_label)} · ${preferences.selectedPalette.displayName}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("palette_header_label")
+                            )
+                            if (preferences.dynamicColorEnabled && supportsDynamic) {
+                                Text(
+                                    text = stringResource(R.string.settings_palette_dynamic_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            PaletteId.entries.chunked(7).forEach { rowPalettes ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(palette.seedHex))
-                                            .border(
-                                                width = if (selected) 3.dp else 0.dp,
-                                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                Icons.Rounded.Check,
-                                                contentDescription = "${palette.displayName} selected",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp)
-                                            )
+                                    rowPalettes.forEach { palette ->
+                                        val selected = preferences.selectedPalette == palette
+                                        val swatchColor = paletteSwatchColor(palette, darkTheme = isDark)
+                                        val checkTint = contrastInkFor(swatchColor)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .clip(CircleShape)
+                                                .selectable(
+                                                    selected = selected,
+                                                    role = Role.RadioButton,
+                                                    onClick = {
+                                                        if (preferences.dynamicColorEnabled && supportsDynamic) {
+                                                            onToggleDynamicColor(false)
+                                                        }
+                                                        onSelectPalette(palette)
+                                                    }
+                                                )
+                                                .semantics {
+                                                    contentDescription = palette.displayName
+                                                }
+                                                .testTag("palette_swatch_${palette.name.lowercase()}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchColor)
+                                                    .border(
+                                                        width = if (selected) 2.5.dp else 0.dp,
+                                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                                        shape = CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = checkTint,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = palette.displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
                                 }
                             }
                         }
@@ -229,11 +264,20 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        val segmentedColors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
+                            activeContentColor = MaterialTheme.colorScheme.primary,
+                            activeBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.72f else 0.55f),
+                            inactiveContainerColor = Color.Transparent,
+                            inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        )
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             ThemeMode.entries.forEachIndexed { index, mode ->
                                 SegmentedButton(
                                     selected = preferences.themeMode == mode,
                                     onClick = { onSelectThemeMode(mode) },
+                                    colors = segmentedColors,
                                     shape = SegmentedButtonDefaults.itemShape(
                                         index = index,
                                         count = ThemeMode.entries.size
@@ -252,6 +296,7 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -327,28 +372,69 @@ fun SettingsScreen(
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                        Text("Default snooze (widget & sheet)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h").forEach { (mins, label) ->
-                                FilterChip(
-                                    selected = preferences.defaultSnoozeMinutes == mins,
-                                    onClick = { onSelectDefaultSnooze(mins) },
-                                    label = { Text(label) }
+                        if (!canScheduleExactAlarms) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable(onClick = onOpenExactAlarmSettings)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("exact_alarm_settings_shortcut"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Alarm,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.settings_exact_alarm_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_exact_alarm_sub),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_exact_alarm_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        )
                         Text("Deep-clean alert time", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(8.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(8 to "8 AM", 10 to "10 AM", 12 to "12 PM", 16 to "4 PM").forEach { (hr, label) ->
+                                val selected = preferences.deepCleanReminderHour == hr
                                 FilterChip(
-                                    selected = preferences.deepCleanReminderHour == hr,
+                                    selected = selected,
                                     onClick = { onSelectDeepCleanHour(hr) },
-                                    label = { Text(label) }
+                                    label = { Text(label) },
+                                    colors = accentFilterChipColors(),
+                                    border = accentFilterChipBorder(selected)
                                 )
                             }
                         }
@@ -360,6 +446,7 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -438,6 +525,7 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -495,6 +583,7 @@ fun SettingsScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
+                    border = cardBorder,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {

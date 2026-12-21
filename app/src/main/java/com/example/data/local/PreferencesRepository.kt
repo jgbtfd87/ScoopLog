@@ -27,7 +27,6 @@ class PreferencesRepository(private val context: Context) {
         val DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
         val DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
         val DAILY_REMINDER_MINUTE = intPreferencesKey("daily_reminder_minute")
-        val DEFAULT_SNOOZE_MINUTES = intPreferencesKey("default_snooze_minutes")
         val SNOOZED_UNTIL = longPreferencesKey("snoozed_until_epoch")
         val ACTIVE_SNOOZE_DATE = stringPreferencesKey("active_snooze_date")
         val DEEP_CLEAN_HOUR = intPreferencesKey("deep_clean_reminder_hour")
@@ -37,16 +36,13 @@ class PreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<UserPreferences> = context.scoopLogDataStore.data.map { prefs ->
         UserPreferences(
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: true,
-            selectedPalette = prefs[Keys.SELECTED_PALETTE]
-                ?.let { raw -> PaletteId.entries.firstOrNull { it.name == raw } }
-                ?: PaletteId.SAGE,
+            selectedPalette = PaletteId.fromStorageName(prefs[Keys.SELECTED_PALETTE]),
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { raw -> ThemeMode.entries.firstOrNull { it.name == raw } }
                 ?: ThemeMode.SYSTEM,
             dailyReminderEnabled = prefs[Keys.DAILY_REMINDER_ENABLED] ?: true,
             dailyReminderHour = prefs[Keys.DAILY_REMINDER_HOUR] ?: 18,
             dailyReminderMinute = prefs[Keys.DAILY_REMINDER_MINUTE] ?: 0,
-            defaultSnoozeMinutes = prefs[Keys.DEFAULT_SNOOZE_MINUTES] ?: 30,
             snoozedUntilEpochMillis = prefs[Keys.SNOOZED_UNTIL] ?: 0L,
             activeSnoozeDateIso = prefs[Keys.ACTIVE_SNOOZE_DATE] ?: "",
             deepCleanReminderHour = prefs[Keys.DEEP_CLEAN_HOUR] ?: 10,
@@ -74,10 +70,6 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.DAILY_REMINDER_HOUR] = hour
             it[Keys.DAILY_REMINDER_MINUTE] = minute
         }
-    }
-
-    suspend fun setDefaultSnoozeMinutes(minutes: Int) {
-        context.scoopLogDataStore.edit { it[Keys.DEFAULT_SNOOZE_MINUTES] = minutes }
     }
 
     suspend fun setActiveSnooze(untilEpochMillis: Long, dateIso: String) {
@@ -110,7 +102,6 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.DAILY_REMINDER_ENABLED] = prefs.dailyReminderEnabled
             it[Keys.DAILY_REMINDER_HOUR] = prefs.dailyReminderHour
             it[Keys.DAILY_REMINDER_MINUTE] = prefs.dailyReminderMinute
-            it[Keys.DEFAULT_SNOOZE_MINUTES] = prefs.defaultSnoozeMinutes
             it[Keys.DEEP_CLEAN_HOUR] = prefs.deepCleanReminderHour
         }
     }

@@ -269,11 +269,6 @@ class LitterRepository(
         WidgetSyncManager.syncAll(context)
     }
 
-    suspend fun updateDefaultSnooze(minutes: Int) {
-        preferences.setDefaultSnoozeMinutes(minutes)
-        WidgetSyncManager.syncAll(context)
-    }
-
     suspend fun updateDynamicColor(enabled: Boolean) {
         preferences.setDynamicColor(enabled)
         WidgetSyncManager.syncAll(context)
@@ -302,10 +297,15 @@ class LitterRepository(
         val prefs = preferences.getSnapshot()
         val today = DateUtils.todayIso()
         val scoopedToday = scoopDao.getByDate(today).isNotEmpty()
-        if (prefs.isSnoozeActive(todayIso = today) && !scoopedToday) {
-            ReminderScheduler.scheduleSnoozedScoop(context, prefs.snoozedUntilEpochMillis)
-        } else if (prefs.dailyReminderEnabled) {
+        if (prefs.dailyReminderEnabled) {
             ReminderScheduler.scheduleNextDailyScoop(context, prefs, forceTomorrow = scoopedToday)
+        } else {
+            ReminderScheduler.cancelDailyScoopAlarm(context)
+        }
+        if (prefs.isSnoozeActive() && !scoopedToday) {
+            ReminderScheduler.scheduleSnoozedScoop(context, prefs.snoozedUntilEpochMillis)
+        } else {
+            ReminderScheduler.cancelSnoozedScoopAlarm(context)
         }
         val boxes = boxDao.getActiveBoxesOnce()
         boxes.forEach { box ->
@@ -329,7 +329,6 @@ class LitterRepository(
                 put("dailyReminderEnabled", prefs.dailyReminderEnabled)
                 put("dailyReminderHour", prefs.dailyReminderHour)
                 put("dailyReminderMinute", prefs.dailyReminderMinute)
-                put("defaultSnoozeMinutes", prefs.defaultSnoozeMinutes)
                 put("deepCleanReminderHour", prefs.deepCleanReminderHour)
             })
             put("boxes", JSONArray().apply {
@@ -454,12 +453,11 @@ class LitterRepository(
             preferences.applyImported(
                 UserPreferences(
                     dynamicColorEnabled = p.optBoolean("dynamicColorEnabled", true),
-                    selectedPalette = PaletteId.entries.firstOrNull { it.name == p.optString("selectedPalette") } ?: PaletteId.SAGE,
+                    selectedPalette = PaletteId.fromStorageName(p.optString("selectedPalette", null)),
                     themeMode = ThemeMode.entries.firstOrNull { it.name == p.optString("themeMode") } ?: ThemeMode.SYSTEM,
                     dailyReminderEnabled = p.optBoolean("dailyReminderEnabled", true),
                     dailyReminderHour = p.optInt("dailyReminderHour", 18),
                     dailyReminderMinute = p.optInt("dailyReminderMinute", 0),
-                    defaultSnoozeMinutes = p.optInt("defaultSnoozeMinutes", 30),
                     deepCleanReminderHour = p.optInt("deepCleanReminderHour", 10)
                 )
             )

@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DoorFront
 import androidx.compose.material.icons.outlined.Pets
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -39,6 +39,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -76,6 +77,7 @@ import com.example.data.model.FreshnessState
 import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
 import com.example.data.model.QuickTags
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.util.DateUtils
 import java.util.Calendar
 import java.util.TimeZone
@@ -147,6 +149,37 @@ fun freshnessAccentColor(state: FreshnessState): Color = when (state) {
     FreshnessState.UNSET -> MaterialTheme.colorScheme.outline
 }
 
+@Composable
+fun cardHairlineBorder(accentHighlight: Boolean = false): BorderStroke {
+    val isDark = LocalIsDarkTheme.current
+    val color = when {
+        accentHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.55f else 0.36f)
+        isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+    return BorderStroke(1.dp, color)
+}
+
+@Composable
+fun accentFilterChipColors() = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (LocalIsDarkTheme.current) 0.85f else 0.5f),
+    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (LocalIsDarkTheme.current) 0.22f else 0.14f),
+    selectedLabelColor = MaterialTheme.colorScheme.primary,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+)
+
+@Composable
+fun accentFilterChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (LocalIsDarkTheme.current) 0.85f else 0.65f),
+    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = if (LocalIsDarkTheme.current) 0.72f else 0.55f),
+    borderWidth = 1.dp,
+    selectedBorderWidth = 1.dp
+)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScoopNoteSheet(
@@ -204,7 +237,9 @@ fun ScoopNoteSheet(
                         label = { Text(tag) },
                         leadingIcon = if (selected) {
                             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null
+                        } else null,
+                        colors = accentFilterChipColors(),
+                        border = accentFilterChipBorder(selected)
                     )
                 }
             }
@@ -341,7 +376,9 @@ fun CleanBoxSheet(
                         onClick = {
                             if (selected) selectedTags.remove(tag) else selectedTags.add(tag)
                         },
-                        label = { Text(tag) }
+                        label = { Text(tag) },
+                        colors = accentFilterChipColors(),
+                        border = accentFilterChipBorder(selected)
                     )
                 }
             }
@@ -410,83 +447,6 @@ fun CleanBoxSheet(
                 showDatePicker = false
             }
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun SnoozeSheet(
-    defaultMinutes: Int,
-    isSnoozeActive: Boolean,
-    snoozedUntilLabel: String,
-    onDismiss: () -> Unit,
-    onSelectMinutes: (Int) -> Unit,
-    onCancelSnooze: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val options = listOf(
-        15 to "15 min",
-        30 to "30 min",
-        60 to "1 hour",
-        120 to "2 hours",
-        180 to "3 hours"
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text("Snooze Daily Scoop", style = MaterialTheme.typography.headlineSmall)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = if (isSnoozeActive) {
-                    "Currently snoozed until $snoozedUntilLabel. Pick a new duration or cancel."
-                } else {
-                    "We'll gently remind you again after your chosen delay."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                options.forEach { (mins, label) ->
-                    val isDefault = mins == defaultMinutes
-                    if (isDefault) {
-                        Button(
-                            onClick = { onSelectMinutes(mins) },
-                            modifier = Modifier.testTag("snooze_option_$mins")
-                        ) { Text(label) }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onSelectMinutes(mins) },
-                            modifier = Modifier.testTag("snooze_option_$mins")
-                        ) { Text(label) }
-                    }
-                }
-            }
-            if (isSnoozeActive) {
-                Spacer(modifier = Modifier.height(16.dp))
-                TextButton(
-                    onClick = onCancelSnooze,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Cancel Active Snooze", color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
     }
 }
 
@@ -564,13 +524,16 @@ fun EditBoxSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BOX_ICON_OPTIONS.forEach { (key, label) ->
+                    val selected = iconKey == key
                     FilterChip(
-                        selected = iconKey == key,
+                        selected = selected,
                         onClick = { iconKey = key },
                         label = { Text(label) },
                         leadingIcon = {
                             Icon(boxIconVector(key), contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
+                        },
+                        colors = accentFilterChipColors(),
+                        border = accentFilterChipBorder(selected)
                     )
                 }
             }
@@ -599,10 +562,13 @@ fun EditBoxSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(14, 21, 28, 30, 45).forEach { preset ->
+                    val selected = intervalDays == preset
                     FilterChip(
-                        selected = intervalDays == preset,
+                        selected = selected,
                         onClick = { intervalDays = preset },
-                        label = { Text("${preset}d") }
+                        label = { Text("${preset}d") },
+                        colors = accentFilterChipColors(),
+                        border = accentFilterChipBorder(selected)
                     )
                 }
             }
@@ -793,12 +759,16 @@ fun AddPastLogSheet(
                 FilterChip(
                     selected = !isClean,
                     onClick = { isClean = false },
-                    label = { Text("Daily Scoop (All)") }
+                    label = { Text("Daily Scoop (All)") },
+                    colors = accentFilterChipColors(),
+                    border = accentFilterChipBorder(!isClean)
                 )
                 FilterChip(
                     selected = isClean,
                     onClick = { isClean = true },
-                    label = { Text("Box Deep Clean") }
+                    label = { Text("Box Deep Clean") },
+                    colors = accentFilterChipColors(),
+                    border = accentFilterChipBorder(isClean)
                 )
             }
 
@@ -810,10 +780,13 @@ fun AddPastLogSheet(
                     boxes.chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { box ->
+                                val selected = selectedBox?.id == box.id
                                 FilterChip(
-                                    selected = selectedBox?.id == box.id,
+                                    selected = selected,
                                     onClick = { selectedBox = box },
                                     label = { Text(box.name) },
+                                    colors = accentFilterChipColors(),
+                                    border = accentFilterChipBorder(selected),
                                     modifier = Modifier.weight(1f)
                                 )
                             }

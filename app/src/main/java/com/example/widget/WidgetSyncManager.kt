@@ -32,7 +32,6 @@ object WidgetStateKeys {
     val LAST_SCOOP_TIME = stringPreferencesKey("last_scoop_time")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val PALETTE_ID = stringPreferencesKey("palette_id")
-    val DEFAULT_SNOOZE_MINUTES = intPreferencesKey("default_snooze_minutes")
     val BOXES_JSON = stringPreferencesKey("boxes_json")
 }
 
@@ -97,7 +96,6 @@ object WidgetSyncManager {
                         this[WidgetStateKeys.LAST_SCOOP_TIME] = lastScoopTime
                         this[WidgetStateKeys.DYNAMIC_COLOR] = prefs.dynamicColorEnabled
                         this[WidgetStateKeys.PALETTE_ID] = prefs.selectedPalette.name
-                        this[WidgetStateKeys.DEFAULT_SNOOZE_MINUTES] = prefs.defaultSnoozeMinutes
                         this[WidgetStateKeys.BOXES_JSON] = boxesArray.toString()
                     }
                 }
@@ -121,7 +119,6 @@ object WidgetSyncManager {
                         this[WidgetStateKeys.LAST_SCOOP_TIME] = lastScoopTime
                         this[WidgetStateKeys.DYNAMIC_COLOR] = prefs.dynamicColorEnabled
                         this[WidgetStateKeys.PALETTE_ID] = prefs.selectedPalette.name
-                        this[WidgetStateKeys.DEFAULT_SNOOZE_MINUTES] = prefs.defaultSnoozeMinutes
                         this[WidgetStateKeys.BOXES_JSON] = boxesArray.toString()
                     }
                 }
@@ -155,7 +152,7 @@ object WidgetSyncManager {
     }
 
     fun resolvePalette(paletteName: String?): PaletteId =
-        PaletteId.entries.firstOrNull { it.name == paletteName } ?: PaletteId.SAGE
+        PaletteId.fromStorageName(paletteName)
 }
 
 /**
@@ -169,24 +166,5 @@ class ScoopNowWidgetAction : ActionCallback {
     ) {
         val app = context.applicationContext as? ScoopLogApplication ?: return
         app.repository.logScoop(source = LogSource.WIDGET)
-    }
-}
-
-/**
- * Zero-argument Glance ActionCallback to snooze today's scooping reminder from any widget.
- */
-class SnoozeWidgetAction : ActionCallback {
-    companion object {
-        val KEY_MINUTES = ActionParameters.Key<Int>("snooze_minutes")
-    }
-
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        val app = context.applicationContext as? ScoopLogApplication ?: return
-        val minutes = parameters[KEY_MINUTES] ?: app.repository.preferences.getSnapshot().defaultSnoozeMinutes
-        app.repository.snoozeDailyScoop(minutes)
     }
 }

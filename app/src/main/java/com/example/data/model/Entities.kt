@@ -14,12 +14,32 @@ enum class LogSource {
 }
 
 enum class PaletteId(val displayName: String, val seedHex: Long) {
-    SAGE("Sage", 0xFF3F6A52),
-    TERRACOTTA("Terracotta", 0xFF9C4D34),
-    OCEAN("Ocean", 0xFF216477),
-    LAVENDER("Lavender", 0xFF5E508A),
-    HONEY("Honey", 0xFF8A6212),
-    SLATE("Slate", 0xFF445B6E)
+    // Row 1 (warm -> green/aqua)
+    CRIMSON("Crimson", 0xFFE53935),
+    ROSE("Rose", 0xFFDF226C),
+    CORAL("Coral", 0xFFFF6B2B),
+    TERRACOTTA("Terracotta", 0xFFB8522C),
+    HONEY("Honey", 0xFFF5B800),
+    SAGE("Sage", 0xFF28B86A),
+    TEAL("Teal", 0xFF00C8D7),
+
+    // Row 2 (cool -> neutral)
+    OCEAN("Ocean", 0xFF1677AA),
+    COBALT("Cobalt", 0xFF2F6BFF),
+    INDIGO("Indigo", 0xFF6B4EFF),
+    LAVENDER("Lavender", 0xFFC4A7FF),
+    PLUM("Plum", 0xFFAE24A4),
+    SLATE("Slate", 0xFF6E8CA6),
+    MONOCHROME("Monochrome", 0xFFE4E7EB);
+
+    companion object {
+        fun fromStorageName(raw: String?): PaletteId = when (raw) {
+            "EMERALD" -> SAGE
+            "AMBER" -> HONEY
+            null -> SAGE
+            else -> entries.firstOrNull { it.name == raw } ?: SAGE
+        }
+    }
 }
 
 enum class ThemeMode(val displayName: String) {
@@ -197,14 +217,15 @@ data class UserPreferences(
     val dailyReminderEnabled: Boolean = true,
     val dailyReminderHour: Int = 18,
     val dailyReminderMinute: Int = 0,
-    val defaultSnoozeMinutes: Int = 30,
     val snoozedUntilEpochMillis: Long = 0L,
     val activeSnoozeDateIso: String = "",
     val deepCleanReminderHour: Int = 10,
     val onboardingBannerDismissed: Boolean = false
 ) {
-    fun isSnoozeActive(nowMillis: Long = System.currentTimeMillis(), todayIso: String = DateUtils.todayIso()): Boolean =
-        activeSnoozeDateIso == todayIso && snoozedUntilEpochMillis > nowMillis
+    fun isSnoozeActive(
+        nowMillis: Long = System.currentTimeMillis(),
+        @Suppress("UNUSED_PARAMETER") todayIso: String = DateUtils.todayIso()
+    ): Boolean = snoozedUntilEpochMillis > nowMillis
 }
 
 object QuickTags {

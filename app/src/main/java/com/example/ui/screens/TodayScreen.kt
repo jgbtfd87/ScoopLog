@@ -8,7 +8,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +44,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -68,6 +70,7 @@ import com.example.data.model.FreshnessState
 import com.example.data.model.LitterBox
 import com.example.ui.components.FreshnessRing
 import com.example.ui.components.boxIconVector
+import com.example.ui.components.cardHairlineBorder
 import com.example.ui.components.freshnessAccentColor
 import com.example.util.DateUtils
 
@@ -79,7 +82,6 @@ fun TodayScreen(
     onDismissBanner: () -> Unit,
     onQuickScoop: () -> Unit,
     onOpenScoopNote: () -> Unit,
-    onOpenSnooze: () -> Unit,
     onCancelSnooze: () -> Unit,
     onOpenTimePicker: () -> Unit,
     onCleanBox: (LitterBox) -> Unit,
@@ -129,6 +131,7 @@ fun TodayScreen(
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = cardHairlineBorder(accentHighlight = true),
                         shape = RoundedCornerShape(50.dp)
                     ) {
                         Row(
@@ -179,7 +182,6 @@ fun TodayScreen(
                     snoozedLabel = snoozedLabel,
                     onQuickScoop = onQuickScoop,
                     onOpenScoopNote = onOpenScoopNote,
-                    onOpenSnooze = onOpenSnooze,
                     onCancelSnooze = onCancelSnooze,
                     onOpenTimePicker = onOpenTimePicker
                 )
@@ -340,7 +342,6 @@ private fun DailyScoopHeroCard(
     snoozedLabel: String,
     onQuickScoop: () -> Unit,
     onOpenScoopNote: () -> Unit,
-    onOpenSnooze: () -> Unit,
     onCancelSnooze: () -> Unit,
     onOpenTimePicker: () -> Unit
 ) {
@@ -349,11 +350,7 @@ private fun DailyScoopHeroCard(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val endColor = if (isScoopedToday) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val endColor = MaterialTheme.colorScheme.surfaceContainerLow
     val contentColor = if (isScoopedToday) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
@@ -367,6 +364,7 @@ private fun DailyScoopHeroCard(
 
     Surface(
         shape = RoundedCornerShape(28.dp),
+        border = cardHairlineBorder(accentHighlight = isScoopedToday),
         tonalElevation = if (isScoopedToday) 2.dp else 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -387,10 +385,18 @@ private fun DailyScoopHeroCard(
                         color = if (isSnoozed) {
                             MaterialTheme.colorScheme.tertiaryContainer
                         } else if (isScoopedToday) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLowest
                         },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                isSnoozed -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                                isScoopedToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+                            }
+                        ),
                         shape = RoundedCornerShape(50.dp),
                         modifier = Modifier.clickable(onClick = onOpenTimePicker)
                     ) {
@@ -491,7 +497,7 @@ private fun DailyScoopHeroCard(
                     FreshnessRing(
                         progress = if (isScoopedToday) 1f else 0.12f,
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                         size = 74.dp,
                         strokeWidth = 7.dp
                     ) {
@@ -502,6 +508,12 @@ private fun DailyScoopHeroCard(
                                 .background(
                                     if (isScoopedToday) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerLowest
+                                )
+                                .border(
+                                    width = if (isScoopedToday) 0.dp else 1.dp,
+                                    color = if (isScoopedToday) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -554,31 +566,23 @@ private fun DailyScoopHeroCard(
 
                     FilledTonalIconButton(
                         onClick = onOpenScoopNote,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
                         modifier = Modifier
                             .size(50.dp)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                                shape = CircleShape
+                            )
                             .testTag("scoop_with_note_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.EditNote,
                             contentDescription = stringResource(R.string.action_add_note)
                         )
-                    }
-
-                    if (!isScoopedToday) {
-                        FilledTonalButton(
-                            onClick = onOpenSnooze,
-                            shape = RoundedCornerShape(18.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                            modifier = Modifier.testTag("snooze_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Snooze,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_snooze))
-                        }
                     }
                 }
             }
@@ -594,6 +598,7 @@ private fun ScoopRhythmCard(
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
+        border = cardHairlineBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
@@ -664,10 +669,11 @@ private fun BoxStatusCard(
     modifier: Modifier = Modifier
 ) {
     val accent = freshnessAccentColor(status.state)
-    val trackColor = accent.copy(alpha = 0.16f)
+    val trackColor = accent.copy(alpha = 0.24f)
 
     Card(
         shape = RoundedCornerShape(24.dp),
+        border = cardHairlineBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier
             .clickable(onClick = onEdit)
@@ -698,7 +704,8 @@ private fun BoxStatusCard(
                     )
                 }
                 Surface(
-                    color = accent.copy(alpha = 0.14f),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
                     shape = RoundedCornerShape(50.dp)
                 ) {
                     Text(
