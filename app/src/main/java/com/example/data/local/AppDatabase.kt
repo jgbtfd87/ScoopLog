@@ -10,6 +10,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.DeepCleanLog
 import com.example.data.model.LitterBox
@@ -102,7 +103,7 @@ interface DeepCleanLogDao {
 
 @Database(
     entities = [LitterBox::class, ScoopLog::class, DeepCleanLog::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -115,11 +116,24 @@ abstract class AppDatabase : RoomDatabase() {
         private var INSTANCE: AppDatabase? = null
 
         val DEFAULT_BOXES = listOf(
-            LitterBox(name = "Main Bath", locationHint = "Primary bathroom", iconKey = "bath", deepCleanIntervalDays = 28, sortOrder = 0),
-            LitterBox(name = "Hallway", locationHint = "Upstairs alcove", iconKey = "hallway", deepCleanIntervalDays = 28, sortOrder = 1),
-            LitterBox(name = "Guest Room", locationHint = "Corner closet", iconKey = "bed", deepCleanIntervalDays = 28, sortOrder = 2),
-            LitterBox(name = "Sunroom", locationHint = "Back patio door", iconKey = "sunny", deepCleanIntervalDays = 28, sortOrder = 3)
+            LitterBox(name = "Foyer 1", locationHint = "Foyer", iconKey = "foyer", deepCleanIntervalDays = 28, sortOrder = 0),
+            LitterBox(name = "Foyer 2", locationHint = "Foyer", iconKey = "foyer", deepCleanIntervalDays = 28, sortOrder = 1),
+            LitterBox(name = "Foyer 3", locationHint = "Foyer", iconKey = "foyer", deepCleanIntervalDays = 28, sortOrder = 2),
+            LitterBox(name = "Downstairs", locationHint = "Downstairs", iconKey = "downstairs", deepCleanIntervalDays = 28, sortOrder = 3)
         )
+
+        val LEGACY_DEFAULT_RENAMES = mapOf(
+            "Main Bath" to DEFAULT_BOXES[0],
+            "Hallway" to DEFAULT_BOXES[1],
+            "Guest Room" to DEFAULT_BOXES[2],
+            "Sunroom" to DEFAULT_BOXES[3]
+        )
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE deep_clean_logs ADD COLUMN batchId TEXT NOT NULL DEFAULT ''")
+            }
+        }
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -128,6 +142,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "scooplog.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

@@ -34,7 +34,7 @@ enum class HistoryFilter(val label: String) {
 sealed class UiEvent {
     data class ShowMessage(val message: String) : UiEvent()
     data class ShowScoopUndo(val message: String, val log: ScoopLog) : UiEvent()
-    data class ShowCleanUndo(val message: String, val log: DeepCleanLog) : UiEvent()
+    data class ShowCleanUndo(val message: String, val logs: List<DeepCleanLog>) : UiEvent()
     data class ShowGarbageUndo(val message: String) : UiEvent()
 }
 
@@ -106,7 +106,7 @@ class MainViewModel(
             val boxOk = if (boxFilterId == null) {
                 true
             } else {
-                entry is HistoryEntry.DeepClean && entry.log.boxId == boxFilterId
+                entry is HistoryEntry.DeepClean && boxFilterId in entry.cleanedBoxIds
             }
             val queryOk = if (trimmed.isEmpty()) {
                 true
@@ -114,7 +114,7 @@ class MainViewModel(
                 val noteMatch = entry.note.lowercase().contains(trimmed)
                 val extraMatch = when (entry) {
                     is HistoryEntry.Scoop -> entry.log.quickTags.lowercase().contains(trimmed) || "scoop".contains(trimmed)
-                    is HistoryEntry.DeepClean -> entry.boxName.lowercase().contains(trimmed) || "clean".contains(trimmed)
+                    is HistoryEntry.DeepClean -> entry.boxNames.any { it.lowercase().contains(trimmed) } || "clean".contains(trimmed)
                 }
                 noteMatch || extraMatch
             }
@@ -172,12 +172,34 @@ class MainViewModel(
             } else {
                 repository.logDeepClean(box.id, note, tags, timestampMillis, source = source)
             }
-            _events.emit(UiEvent.ShowCleanUndo("${box.name} deep clean logged", saved))
+            _events.emit(UiEvent.ShowCleanUndo("${box.name} deep clean logged", listOf(saved)))
         }
     }
 
-    fun undoDeepClean(log: DeepCleanLog) {
-        viewModelScope.launch { repository.undoDeepClean(log) }
+    fun cleanBoxes(
+        boxes: List<LitterBox>,
+        note: String = "",
+        timestampMillis: Long = System.currentTimeMillis(),
+        dateIso: String? = null,
+        source: LogSource = LogSource.APP
+    ) {
+        viewModelScope.launch {
+            val saved = if (dateIso != null) {
+                repository.logDeepCleanBatch(boxes.map { it.id }, note, timestampMillis, dateIso, source)
+            } else {
+                repository.logDeepCleanBatch(boxes.map { it.id }, note, timestampMillis, source = source)
+            }
+            val message = if (boxes.size == 1) {
+                "${boxes.first().name} deep clean logged"
+            } else {
+                "Deep cleaned ${boxes.size} boxes"
+            }
+            _events.emit(UiEvent.ShowCleanUndo(message, saved))
+        }
+    }
+
+    fun undoDeepClean(logs: List<DeepCleanLog>) {
+        viewModelScope.launch { logs.forEach { repository.undoDeepClean(it) } }
     }
 
     fun updateScoopEntry(log: ScoopLog) {
@@ -206,29 +228,34 @@ class MainViewModel(
         }
     }
 
-    fun updateCleanEntry(log: DeepCleanLog) {
+    fun updateCleanEntry(logs: List<DeepCleanLog>, note: String) {
         viewModelScope.launch {
-            repository.updateDeepClean(log)
+            logs.forEach { repository.updateDeepClean(it.copy(note = note)) }
             _events.emit(UiEvent.ShowMessage("Deep-clean note updated"))
         }
     }
 
-    fun deleteCleanEntry(log: DeepCleanLog) {
+    fun deleteCleanEntry(logs: List<DeepCleanLog>) {
         viewModelScope.launch {
-            repository.deleteDeepClean(log)
-            _events.emit(UiEvent.ShowCleanUndo("Deep-clean log deleted", log))
+            logs.forEach { repository.deleteDeepClean(it) }
+            _events.emit(UiEvent.ShowCleanUndo("Deep-clean log deleted", logs))
         }
     }
 
-    fun restoreCleanEntry(log: DeepCleanLog) {
+    fun restoreCleanEntry(logs: List<DeepCleanLog>) {
         viewModelScope.launch {
-            repository.logDeepClean(
-                boxId = log.boxId,
-                note = log.note,
-                timestampMillis = log.timestampEpochMillis,
-                dateIso = log.localDateIso,
-                source = LogSource.entries.firstOrNull { it.name == log.source } ?: LogSource.MANUAL
-            )
+            val batchId = logs.firstOrNull()?.batchId?.ifBlank { java.util.UUID.randomUUID().toString() }
+                ?: java.util.UUID.randomUUID().toString()
+            logs.forEach { log ->
+                repository.logDeepClean(
+                    boxId = log.boxId,
+                    note = log.note,
+                    timestampMillis = log.timestampEpochMillis,
+                    dateIso = log.localDateIso,
+                    source = LogSource.entries.firstOrNull { it.name == log.source } ?: LogSource.MANUAL,
+                    batchId = batchId
+                )
+            }
         }
     }
 

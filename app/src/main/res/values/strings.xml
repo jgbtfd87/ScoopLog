@@ -20,6 +20,28 @@
     <string name="notif_garbage_body">Tap when the trash is out</string>
     <string name="notif_garbage_logged_toast">Trash marked as out</string>
     <string name="notif_action_garbage_out">Trash is out</string>
+    <string name="page_title_keith">Keith</string>
+    <string name="page_job_scooplog">ScoopLog</string>
+    <string name="page_job_garbage">Garbage Day</string>
+    <string name="page_job_coming_soon">Drawer settings</string>
+    <string name="coming_soon_subtitle">Needed drawer options live here</string>
+    <string name="coming_soon_title">Drawer settings</string>
+    <string name="coming_soon_body">Pull inward from the left edge for the drawer. Long-press the left edge for the pie. Actions, Clipboard, and Notes now live on that panel. Screenshot, Text Pick, and Color use Keith accessibility.</string>
+    <string name="drawer_write_settings_label">Modify system settings</string>
+    <string name="drawer_grant_write_settings">Allow rotate and similar actions</string>
+    <string name="drawer_enabled_title">Drawer on</string>
+    <string name="drawer_enabled_sub">Left-edge handle over other apps</string>
+    <string name="drawer_overlay_label">Draw over other apps</string>
+    <string name="drawer_accessibility_label">Accessibility service</string>
+    <string name="drawer_running_label">Edge drawer running</string>
+    <string name="drawer_status_ready">Ready</string>
+    <string name="drawer_status_needed">Needed</string>
+    <string name="drawer_grant_overlay">Grant overlay permission</string>
+    <string name="drawer_grant_accessibility">Enable Keith accessibility</string>
+    <string name="drawer_start">Start drawer</string>
+    <string name="drawer_open_now">Open drawer now</string>
+    <string name="pie_open_now">Open pie now</string>
+    <string name="followup_open_now">Open follow-up drawer</string>
     <string name="garbage_title">Garbage Day</string>
     <string name="garbage_subtitle_ready">Take the trash out this morning</string>
     <string name="garbage_subtitle_done">Trash is out for this Wednesday</string>
@@ -59,7 +81,7 @@
     <string name="today_subtitle_due">Daily routine · %1$d boxes as one unit</string>
     <string name="action_scoop_all">Scoop All %1$d Boxes</string>
     <string name="action_scoop_again">Log Another Scoop</string>
-    <string name="action_add_note">Add Note</string>
+    <string name="action_add_note">Scoop With a Note</string>
     <string name="action_cancel_snooze">Cancel snooze</string>
     <string name="action_clean_box">Clean</string>
     <string name="action_undo">Undo</string>
@@ -71,15 +93,18 @@
     <string name="action_enable_notifications">Enable Alerts</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="section_deep_cleans">Box Deep Cleans</string>
-    <string name="section_deep_cleans_sub">Tracked individually per box</string>
+    <string name="section_deep_cleans_sub">Clean all boxes, or pick individual ones</string>
     <string name="notif_banner_title">Turn on daily scoop alerts</string>
     <string name="notif_banner_body">Get a gentle nudge at %1$s with quick snooze buttons in the notification shade.</string>
 
     <!-- History screen -->
-    <string name="history_title">History &amp; Notes</string>
-    <string name="history_search_hint">Search notes or box names…</string>
+    <string name="history_title">History</string>
+    <string name="history_last_14_days">Last 14 Days</string>
+    <string name="history_open">Open history</string>
+    <string name="history_entry_count">%1$d entries</string>
+    <string name="history_search_hint">Search history or box names…</string>
     <string name="history_empty_title">No logs yet</string>
-    <string name="history_empty_body">Tap Scoop on Today to start building your streak, or add a past log below.</string>
+    <string name="history_empty_body">Scoop to start building the 14-day strip, or add a past log here.</string>
     <string name="history_no_match_title">No matching entries</string>
     <string name="history_no_match_body">Try clearing your search or switching filters.</string>
     <string name="action_add_past_log">Add Log</string>
@@ -103,4 +128,5 @@
     <string name="settings_import">Import Backup</string>
     <string name="settings_widgets">Home Screen Widgets</string>
     <string name="settings_widgets_sub">Long-press your home screen, choose Widgets, then pick Keith for Quick Scoop or Boxes Overview.</string>
+    <string name="accessibility_service_description">Keeps the Keith drawer available over other apps.</string>
 </resources>

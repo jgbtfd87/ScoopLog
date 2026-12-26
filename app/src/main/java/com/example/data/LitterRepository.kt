@@ -84,21 +84,56 @@ class LitterRepository(
     ) { boxes, scoops, cleans ->
         val boxLookup = boxes.associateBy { it.id }
         val scoopEntries = scoops.map { HistoryEntry.Scoop(it, boxes.size.coerceAtLeast(1)) }
-        val cleanEntries = cleans.map { log ->
-            val box = boxLookup[log.boxId]
-            HistoryEntry.DeepClean(
-                log = log,
-                boxName = box?.name ?: "Litter Box",
-                boxIconKey = box?.iconKey ?: "bath"
-            )
-        }
+        val cleanEntries = cleans
+            .groupBy { log -> log.batchId.ifBlank { "legacy_${log.id}" } }
+            .values
+            .map { logs ->
+                val ordered = logs.sortedBy { it.boxId }
+                val cleanedIds = ordered.map { it.boxId }.toSet()
+                HistoryEntry.DeepClean(
+                    logs = ordered,
+                    cleanedBoxIds = cleanedIds,
+                    boxNames = ordered.map { boxLookup[it.boxId]?.name ?: "Litter Box" }
+                )
+            }
         (scoopEntries + cleanEntries).sortedByDescending { it.timestampEpochMillis }
     }
 
     suspend fun ensureDefaultBoxes() {
         if (boxDao.countAll() == 0) {
             boxDao.insertAll(AppDatabase.DEFAULT_BOXES)
+            return
         }
+        migrateLegacyDefaultBoxes()
+    }
+
+    private suspend fun migrateLegacyDefaultBoxes() {
+        val boxes = boxDao.getActiveBoxesOnce()
+        boxes.forEach { box ->
+            val replacement = AppDatabase.LEGACY_DEFAULT_RENAMES[box.name] ?: return@forEach
+            boxDao.update(
+                box.copy(
+                    name = replacement.name,
+                    locationHint = replacement.locationHint,
+                    iconKey = replacement.iconKey,
+                    sortOrder = replacement.sortOrder
+                )
+            )
+        }
+
+        val keepNames = AppDatabase.DEFAULT_BOXES.map { it.name }.toSet()
+        boxDao.getActiveBoxesOnce()
+            .groupBy { it.name }
+            .forEach { (name, group) ->
+                if (name in keepNames && group.size > 1) {
+                    group.sortedBy { it.id }.drop(1).forEach { extra ->
+                        ReminderScheduler.cancelDeepCleanNotification(context, extra.id)
+                        ReminderScheduler.cancelDeepCleanAlarm(context, extra.id)
+                        boxDao.delete(extra)
+                    }
+                }
+            }
+        WidgetSyncManager.syncAll(context)
     }
 
     suspend fun logScoop(
@@ -158,7 +193,8 @@ class LitterRepository(
         tags: List<String> = emptyList(),
         timestampMillis: Long = System.currentTimeMillis(),
         dateIso: String = DateUtils.toIsoDate(timestampMillis),
-        source: LogSource = LogSource.APP
+        source: LogSource = LogSource.APP,
+        batchId: String = java.util.UUID.randomUUID().toString()
     ): DeepCleanLog {
         val combinedNote = buildString {
             if (tags.isNotEmpty()) append(tags.joinToString(", "))
@@ -172,7 +208,8 @@ class LitterRepository(
             timestampEpochMillis = timestampMillis,
             localDateIso = dateIso,
             note = combinedNote,
-            source = source.name
+            source = source.name,
+            batchId = batchId
         )
         val id = cleanDao.insert(log)
         val saved = log.copy(id = id)
@@ -184,6 +221,26 @@ class LitterRepository(
         }
         WidgetSyncManager.syncAll(context)
         return saved
+    }
+
+    suspend fun logDeepCleanBatch(
+        boxIds: List<Long>,
+        note: String = "",
+        timestampMillis: Long = System.currentTimeMillis(),
+        dateIso: String = DateUtils.toIsoDate(timestampMillis),
+        source: LogSource = LogSource.APP
+    ): List<DeepCleanLog> {
+        val batchId = java.util.UUID.randomUUID().toString()
+        return boxIds.distinct().map { boxId ->
+            logDeepClean(
+                boxId = boxId,
+                note = note,
+                timestampMillis = timestampMillis,
+                dateIso = dateIso,
+                source = source,
+                batchId = batchId
+            )
+        }
     }
 
     suspend fun undoDeepClean(log: DeepCleanLog) {
@@ -418,6 +475,7 @@ class LitterRepository(
                         put("localDateIso", c.localDateIso)
                         put("note", c.note)
                         put("source", c.source)
+                        put("batchId", c.batchId)
                     })
                 }
             })
@@ -453,7 +511,7 @@ class LitterRepository(
                         LitterBox(
                             name = name,
                             locationHint = obj.optString("locationHint", ""),
-                            iconKey = obj.optString("iconKey", "bath"),
+                            iconKey = obj.optString("iconKey", "foyer"),
                             deepCleanIntervalDays = obj.optInt("deepCleanIntervalDays", 28),
                             sortOrder = obj.optInt("sortOrder", i),
                             remindersEnabled = obj.optBoolean("remindersEnabled", true)
@@ -497,7 +555,8 @@ class LitterRepository(
                         timestampEpochMillis = ts,
                         localDateIso = obj.getString("localDateIso"),
                         note = obj.optString("note", ""),
-                        source = obj.optString("source", LogSource.MANUAL.name)
+                        source = obj.optString("source", LogSource.MANUAL.name),
+                        batchId = obj.optString("batchId", "")
                     )
                 )
                 importedCount++

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DoorFront
 import androidx.compose.material.icons.outlined.Pets
+import androidx.compose.material.icons.outlined.Stairs
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -57,7 +58,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,13 +76,14 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.FreshnessState
 import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
-import com.example.data.model.QuickTags
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.util.DateUtils
 import java.util.Calendar
 import java.util.TimeZone
 
 val BOX_ICON_OPTIONS = listOf(
+    "foyer" to "Foyer",
+    "downstairs" to "Downstairs",
     "bath" to "Bath",
     "hallway" to "Hallway",
     "bed" to "Bedroom",
@@ -92,6 +93,8 @@ val BOX_ICON_OPTIONS = listOf(
 )
 
 fun boxIconVector(iconKey: String): ImageVector = when (iconKey) {
+    "foyer" -> Icons.Outlined.DoorFront
+    "downstairs" -> Icons.Outlined.Stairs
     "bath" -> Icons.Outlined.Bathtub
     "hallway" -> Icons.Outlined.DoorFront
     "bed" -> Icons.Outlined.Bed
@@ -180,16 +183,15 @@ fun accentFilterChipBorder(selected: Boolean) = FilterChipDefaults.filterChipBor
     selectedBorderWidth = 1.dp
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScoopNoteSheet(
     boxCount: Int,
     onDismiss: () -> Unit,
-    onConfirm: (note: String, tags: List<String>, dateIso: String, timestampMillis: Long) -> Unit
+    onConfirm: (note: String, dateIso: String, timestampMillis: Long) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var note by remember { mutableStateOf("") }
-    val selectedTags = remember { mutableStateListOf<String>() }
     var selectedDateIso by remember { mutableStateOf(DateUtils.todayIso()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -206,50 +208,21 @@ fun ScoopNoteSheet(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                text = "Scoop All $boxCount Boxes",
+                text = "Scoop With a Note",
                 style = MaterialTheme.typography.headlineSmall
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Add quick observations or health notes if you noticed anything unusual.",
+                text = "Logs a scoop for all $boxCount boxes and saves the note with it.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Quick Tags",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuickTags.SCOOP_TAGS.forEach { tag ->
-                    val selected = tag in selectedTags
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            if (selected) selectedTags.remove(tag) else selectedTags.add(tag)
-                        },
-                        label = { Text(tag) },
-                        leadingIcon = if (selected) {
-                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        colors = accentFilterChipColors(),
-                        border = accentFilterChipBorder(selected)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Optional note") },
-                placeholder = { Text("e.g., Added fresh litter to Hallway box") },
+                label = { Text("Note") },
+                placeholder = { Text("e.g., Topped off Foyer 2") },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("scoop_note_input"),
@@ -285,7 +258,7 @@ fun ScoopNoteSheet(
                         } else {
                             DateUtils.isoToEpochMillis(selectedDateIso, 18, 0)
                         }
-                        onConfirm(note, selectedTags.toList(), selectedDateIso, ts)
+                        onConfirm(note, selectedDateIso, ts)
                     },
                     modifier = Modifier
                         .weight(1.4f)
@@ -311,18 +284,19 @@ fun ScoopNoteSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CleanBoxSheet(
-    box: LitterBox,
+fun DeepCleanSheet(
+    boxes: List<LitterBox>,
+    initialBox: LitterBox? = null,
     onDismiss: () -> Unit,
-    onConfirm: (note: String, tags: List<String>, dateIso: String, timestampMillis: Long) -> Unit
+    onConfirm: (boxes: List<LitterBox>) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var note by remember { mutableStateOf("") }
-    val selectedTags = remember { mutableStateListOf("Full wash", "New litter") }
-    var selectedDateIso by remember { mutableStateOf(DateUtils.todayIso()) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var pickingIndividuals by remember { mutableStateOf(false) }
+    var selectedIds by remember {
+        mutableStateOf(initialBox?.id?.let { setOf(it) } ?: emptySet())
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -336,117 +310,88 @@ fun CleanBoxSheet(
                 .padding(bottom = 28.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = boxIconVector(box.iconKey),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Deep Clean ${box.name}",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = "Resets this box's ${box.deepCleanIntervalDays}-day countdown",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Deep Clean",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = if (pickingIndividuals) {
+                    "Pick the boxes you deep cleaned, one by one."
+                } else {
+                    "Confirm a deep clean of all ${boxes.size} boxes, or choose Other to pick individual boxes."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(18.dp))
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuickTags.CLEAN_TAGS.forEach { tag ->
-                    val selected = tag in selectedTags
+            if (!pickingIndividuals) {
+                Button(
+                    onClick = { onConfirm(boxes) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("confirm_clean_all_button")
+                ) {
+                    Text("Clean all ${boxes.size}")
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { pickingIndividuals = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("clean_other_button")
+                ) {
+                    Text("Other")
+                }
+            } else {
+                boxes.forEach { box ->
+                    val selected = box.id in selectedIds
                     FilterChip(
                         selected = selected,
                         onClick = {
-                            if (selected) selectedTags.remove(tag) else selectedTags.add(tag)
+                            selectedIds = if (selected) selectedIds - box.id else selectedIds + box.id
                         },
-                        label = { Text(tag) },
+                        label = { Text(box.name) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = boxIconVector(box.iconKey),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         colors = accentFilterChipColors(),
-                        border = accentFilterChipBorder(selected)
+                        border = accentFilterChipBorder(selected),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .testTag("clean_pick_${box.id}")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { onConfirm(boxes.filter { it.id in selectedIds }) },
+                    enabled = selectedIds.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("confirm_clean_selected_button")
+                ) {
+                    Text(
+                        if (selectedIds.size == 1) "Clean 1 box" else "Clean ${selectedIds.size} boxes"
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Optional note") },
-                placeholder = { Text("e.g., Switched to unscented clay litter") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("clean_note_input"),
-                minLines = 2,
-                maxLines = 4,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
-                onClick = { showDatePicker = true },
+                onClick = {
+                    if (pickingIndividuals) pickingIndividuals = false else onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Cleaned on: ${DateUtils.formatDisplayDate(selectedDateIso)}")
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                ) { Text("Cancel") }
-                Button(
-                    onClick = {
-                        val ts = if (selectedDateIso == DateUtils.todayIso()) {
-                            System.currentTimeMillis()
-                        } else {
-                            DateUtils.isoToEpochMillis(selectedDateIso, 11, 0)
-                        }
-                        onConfirm(note, selectedTags.toList(), selectedDateIso, ts)
-                    },
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .testTag("confirm_clean_button")
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Mark Cleaned")
-                }
+                Text(if (pickingIndividuals) "Back" else "Cancel")
             }
         }
-    }
-
-    if (showDatePicker) {
-        PastDatePickerDialog(
-            initialIso = selectedDateIso,
-            onDismiss = { showDatePicker = false },
-            onDateSelected = {
-                selectedDateIso = it
-                showDatePicker = false
-            }
-        )
     }
 }
 
@@ -462,7 +407,7 @@ fun EditBoxSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(box?.name ?: "") }
     var location by remember { mutableStateOf(box?.locationHint ?: "") }
-    var iconKey by remember { mutableStateOf(box?.iconKey ?: "bath") }
+    var iconKey by remember { mutableStateOf(box?.iconKey ?: "foyer") }
     var intervalDays by remember { mutableIntStateOf(box?.deepCleanIntervalDays ?: 28) }
     var remindersEnabled by remember { mutableStateOf(box?.remindersEnabled ?: true) }
     var nameError by remember { mutableStateOf(false) }
@@ -680,7 +625,7 @@ fun EditHistoryEntrySheet(
         ) {
             val heading = when (entry) {
                 is HistoryEntry.Scoop -> "Daily Scoop · ${DateUtils.formatDisplayDate(entry.localDateIso)}"
-                is HistoryEntry.DeepClean -> "${entry.boxName} Clean · ${DateUtils.formatDisplayDate(entry.localDateIso)}"
+                is HistoryEntry.DeepClean -> "Deep Clean · ${DateUtils.formatDisplayDate(entry.localDateIso)}"
             }
             Text(text = heading, style = MaterialTheme.typography.headlineSmall)
             Text(

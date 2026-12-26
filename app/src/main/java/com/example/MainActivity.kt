@@ -23,11 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -47,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -58,15 +53,19 @@ import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
 import com.example.data.model.LogSource
 import com.example.notifications.ReminderScheduler
+import com.example.drawer.OverlayHost
+import com.example.ui.KeithPages
 import com.example.ui.MainViewModel
 import com.example.ui.UiEvent
 import com.example.ui.components.AddPastLogSheet
-import com.example.ui.components.CleanBoxSheet
+import com.example.ui.components.DeepCleanSheet
 import com.example.ui.components.EditBoxSheet
 import com.example.ui.components.EditHistoryEntrySheet
 import com.example.ui.components.ReminderTimePickerDialog
 import com.example.ui.components.ScoopNoteSheet
+import com.example.ui.screens.ComingSoonScreen
 import com.example.ui.screens.GarbageDayScreen
+import com.example.ui.screens.HistorySheet
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
 import com.example.ui.theme.ScoopLogTheme
@@ -80,20 +79,48 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as ScoopLogApplication
+        OverlayHost.start(this)
         setContent {
             val viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory(app.repository))
-            ScoopLogApp(viewModel = viewModel)
+            ScoopLogApp(
+                viewModel = viewModel,
+                openDrawerSettings = intent?.getBooleanExtra(EXTRA_OPEN_DRAWER_SETTINGS, false) == true
+            )
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DRAWER_SETTINGS, false)) {
+            recreate()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        OverlayHost.start(this)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_DRAWER_SETTINGS = "open_drawer_settings"
     }
 }
 
 @Composable
-private fun ScoopLogApp(viewModel: MainViewModel) {
+private fun ScoopLogApp(
+    viewModel: MainViewModel,
+    openDrawerSettings: Boolean = false
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(
+        initialPage = if (openDrawerSettings) KeithPages.COMING_SOON else KeithPages.SCOOPLOG,
+        pageCount = { KeithPages.COUNT }
+    )
     var showSettings by remember { mutableStateOf(false) }
+    var settingsReturnPage by remember { mutableStateOf(KeithPages.SCOOPLOG) }
 
     val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
     val dashboard by viewModel.dashboardState.collectAsStateWithLifecycle()
@@ -181,10 +208,12 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
     // Active modal sheet / dialog state
     var showScoopNoteSheet by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var cleanTargetBox by remember { mutableStateOf<LitterBox?>(null) }
+    var showDeepCleanSheet by remember { mutableStateOf(false) }
+    var deepCleanInitialBox by remember { mutableStateOf<LitterBox?>(null) }
     var editBoxTarget by remember { mutableStateOf<Pair<Boolean, LitterBox?>>(false to null) }
     var editHistoryTarget by remember { mutableStateOf<HistoryEntry?>(null) }
     var showAddPastLogSheet by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
 
     // Undo / toast events
     LaunchedEffect(Unit) {
@@ -213,8 +242,8 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                         duration = SnackbarDuration.Short
                     )
                     if (res == SnackbarResult.ActionPerformed) {
-                        if (isDelete) viewModel.restoreCleanEntry(event.log)
-                        else viewModel.undoDeepClean(event.log)
+                        if (isDelete) viewModel.restoreCleanEntry(event.logs)
+                        else viewModel.undoDeepClean(event.logs)
                     }
                 }
                 is UiEvent.ShowGarbageUndo -> {
@@ -238,6 +267,26 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
     ) {
         BackHandler(enabled = showSettings) {
             showSettings = false
+        }
+
+        BackHandler(enabled = showHistorySheet && !showSettings) {
+            showHistorySheet = false
+        }
+
+        LaunchedEffect(openDrawerSettings) {
+            pagerState.scrollToPage(
+                if (openDrawerSettings) KeithPages.COMING_SOON else KeithPages.SCOOPLOG
+            )
+        }
+
+        var settingsWasOpen by remember { mutableStateOf(false) }
+        LaunchedEffect(showSettings) {
+            if (showSettings) {
+                settingsWasOpen = true
+            } else if (settingsWasOpen) {
+                pagerState.scrollToPage(settingsReturnPage)
+                settingsWasOpen = false
+            }
         }
 
         Scaffold(
@@ -302,31 +351,27 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 12.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            repeat(2) { index ->
-                                val selected = pagerState.currentPage == index
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (selected) 9.dp else 7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                repeat(KeithPages.COUNT) { index ->
+                                    val selected = pagerState.currentPage == index
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (selected) 9.dp else 7.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                    )
+                                }
                             }
-                        }
-                        IconButton(
-                            onClick = { showSettings = true },
-                            modifier = Modifier.testTag("open_settings")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = stringResource(R.string.nav_settings)
-                            )
                         }
                     }
 
@@ -337,7 +382,13 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                             .testTag("keith_pager")
                     ) { page ->
                         when (page) {
-                            0 -> {
+                            KeithPages.COMING_SOON -> ComingSoonScreen(
+                                onOpenSettings = {
+                                    settingsReturnPage = pagerState.currentPage
+                                    showSettings = true
+                                }
+                            )
+                            KeithPages.SCOOPLOG -> {
                                 val summary = dashboard
                                 if (summary == null) {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -357,18 +408,16 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                                         onOpenScoopNote = { showScoopNoteSheet = true },
                                         onCancelSnooze = { viewModel.cancelSnooze() },
                                         onOpenTimePicker = { showTimePicker = true },
-                                        onCleanBox = { cleanTargetBox = it },
+                                        onCleanBox = {
+                                            deepCleanInitialBox = it
+                                            showDeepCleanSheet = true
+                                        },
                                         onEditBox = { editBoxTarget = true to it },
-                                        historyEntries = historyEntries,
-                                        boxes = boxes,
-                                        historyFilter = historyFilter,
-                                        selectedBoxId = selectedBoxFilterId,
-                                        searchQuery = searchQuery,
-                                        onHistoryFilterChange = { viewModel.historyFilter.value = it },
-                                        onHistoryBoxFilterChange = { viewModel.selectedBoxFilterId.value = it },
-                                        onHistorySearchChange = { viewModel.searchQuery.value = it },
-                                        onHistoryEntryClick = { editHistoryTarget = it },
-                                        onAddPastLog = { showAddPastLogSheet = true }
+                                        onOpenHistory = { showHistorySheet = true },
+                                        onOpenSettings = {
+                                            settingsReturnPage = pagerState.currentPage
+                                            showSettings = true
+                                        }
                                     )
                                 }
                             }
@@ -382,7 +431,11 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                                     }
                                 },
                                 onDismissBanner = { viewModel.dismissBanner() },
-                                onMarkGarbageOut = { viewModel.markGarbageOut() }
+                                onMarkGarbageOut = { viewModel.markGarbageOut() },
+                                onOpenSettings = {
+                                    settingsReturnPage = pagerState.currentPage
+                                    showSettings = true
+                                }
                             )
                         }
                     }
@@ -395,9 +448,9 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
             ScoopNoteSheet(
                 boxCount = boxes.size.coerceAtLeast(1),
                 onDismiss = { showScoopNoteSheet = false },
-                onConfirm = { note, tags, dateIso, ts ->
+                onConfirm = { note, dateIso, ts ->
                     showScoopNoteSheet = false
-                    viewModel.scoopAll(note = note, tags = tags, timestampMillis = ts, dateIso = dateIso)
+                    viewModel.scoopAll(note = note, timestampMillis = ts, dateIso = dateIso)
                 }
             )
         }
@@ -417,13 +470,18 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
             )
         }
 
-        cleanTargetBox?.let { target ->
-            CleanBoxSheet(
-                box = target,
-                onDismiss = { cleanTargetBox = null },
-                onConfirm = { note, tags, dateIso, ts ->
-                    cleanTargetBox = null
-                    viewModel.cleanBox(box = target, note = note, tags = tags, timestampMillis = ts, dateIso = dateIso)
+        if (showDeepCleanSheet) {
+            DeepCleanSheet(
+                boxes = boxes,
+                initialBox = deepCleanInitialBox,
+                onDismiss = {
+                    showDeepCleanSheet = false
+                    deepCleanInitialBox = null
+                },
+                onConfirm = { selected ->
+                    showDeepCleanSheet = false
+                    deepCleanInitialBox = null
+                    viewModel.cleanBoxes(selected)
                 }
             )
         }
@@ -452,16 +510,32 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                     editHistoryTarget = null
                     when (entry) {
                         is HistoryEntry.Scoop -> viewModel.updateScoopEntry(entry.log.copy(note = newNote))
-                        is HistoryEntry.DeepClean -> viewModel.updateCleanEntry(entry.log.copy(note = newNote))
+                        is HistoryEntry.DeepClean -> viewModel.updateCleanEntry(entry.logs, newNote)
                     }
                 },
                 onDelete = {
                     editHistoryTarget = null
                     when (entry) {
                         is HistoryEntry.Scoop -> viewModel.deleteScoopEntry(entry.log)
-                        is HistoryEntry.DeepClean -> viewModel.deleteCleanEntry(entry.log)
+                        is HistoryEntry.DeepClean -> viewModel.deleteCleanEntry(entry.logs)
                     }
                 }
+            )
+        }
+
+        if (showHistorySheet) {
+            HistorySheet(
+                entries = historyEntries,
+                boxes = boxes,
+                filter = historyFilter,
+                selectedBoxId = selectedBoxFilterId,
+                searchQuery = searchQuery,
+                onFilterChange = { viewModel.historyFilter.value = it },
+                onBoxFilterChange = { viewModel.selectedBoxFilterId.value = it },
+                onSearchChange = { viewModel.searchQuery.value = it },
+                onEntryClick = { editHistoryTarget = it },
+                onAddPastLog = { showAddPastLogSheet = true },
+                onDismiss = { showHistorySheet = false }
             )
         }
 

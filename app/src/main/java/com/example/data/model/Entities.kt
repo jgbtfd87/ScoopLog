@@ -53,7 +53,7 @@ data class LitterBox(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val locationHint: String = "",
-    val iconKey: String = "bath",
+    val iconKey: String = "foyer",
     val deepCleanIntervalDays: Int = 28,
     val sortOrder: Int = 0,
     val remindersEnabled: Boolean = true,
@@ -94,7 +94,8 @@ data class DeepCleanLog(
     val timestampEpochMillis: Long,
     val localDateIso: String,
     val note: String = "",
-    val source: String = LogSource.APP.name
+    val source: String = LogSource.APP.name,
+    val batchId: String = ""
 )
 
 enum class FreshnessState {
@@ -197,16 +198,23 @@ sealed class HistoryEntry {
     }
 
     data class DeepClean(
-        val log: DeepCleanLog,
-        val boxName: String,
-        val boxIconKey: String
+        val logs: List<DeepCleanLog>,
+        val cleanedBoxIds: Set<Long>,
+        val boxNames: List<String>
     ) : HistoryEntry() {
-        override val uniqueKey: String = "clean_${log.id}"
+        val log: DeepCleanLog get() = logs.first()
+        override val uniqueKey: String = "clean_${logs.joinToString("_") { it.id.toString() }}"
         override val id: Long = log.id
         override val timestampEpochMillis: Long = log.timestampEpochMillis
         override val localDateIso: String = log.localDateIso
         override val note: String = log.note
         override val source: String = log.source
+        val title: String
+            get() = when (cleanedBoxIds.size) {
+                0 -> "Deep clean"
+                1 -> "Deep cleaned ${boxNames.firstOrNull() ?: "1 box"}"
+                else -> "Deep cleaned ${cleanedBoxIds.size} boxes"
+            }
     }
 }
 
@@ -232,7 +240,3 @@ data class UserPreferences(
     ): Boolean = snoozedUntilEpochMillis > nowMillis
 }
 
-object QuickTags {
-    val SCOOP_TAGS = listOf("Normal", "Extra clumps", "Low litter", "Topped off", "Odor noted")
-    val CLEAN_TAGS = listOf("Full wash", "New litter", "Liner changed", "Deep scrub")
-}

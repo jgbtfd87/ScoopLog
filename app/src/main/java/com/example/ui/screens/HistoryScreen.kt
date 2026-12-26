@@ -7,18 +7,18 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -33,15 +33,16 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -60,6 +60,47 @@ import com.example.ui.HistoryFilter
 import com.example.ui.components.boxIconVector
 import com.example.util.DateUtils
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistorySheet(
+    entries: List<HistoryEntry>,
+    boxes: List<LitterBox>,
+    filter: HistoryFilter,
+    selectedBoxId: Long?,
+    searchQuery: String,
+    onFilterChange: (HistoryFilter) -> Unit,
+    onBoxFilterChange: (Long?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onEntryClick: (HistoryEntry) -> Unit,
+    onAddPastLog: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        HistoryList(
+            entries = entries,
+            boxes = boxes,
+            filter = filter,
+            selectedBoxId = selectedBoxId,
+            searchQuery = searchQuery,
+            onFilterChange = onFilterChange,
+            onBoxFilterChange = onBoxFilterChange,
+            onSearchChange = onSearchChange,
+            onEntryClick = onEntryClick,
+            onAddPastLog = onAddPastLog,
+            onClose = onDismiss,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+        )
+    }
+}
+
 @Composable
 fun HistoryScreen(
     entries: List<HistoryEntry>,
@@ -67,8 +108,6 @@ fun HistoryScreen(
     filter: HistoryFilter,
     selectedBoxId: Long?,
     searchQuery: String,
-    currentStreak: Int,
-    monthScoopCount: Int,
     onFilterChange: (HistoryFilter) -> Unit,
     onBoxFilterChange: (Long?) -> Unit,
     onSearchChange: (String) -> Unit,
@@ -76,16 +115,43 @@ fun HistoryScreen(
     onAddPastLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    HistoryList(
+        entries = entries,
+        boxes = boxes,
+        filter = filter,
+        selectedBoxId = selectedBoxId,
+        searchQuery = searchQuery,
+        onFilterChange = onFilterChange,
+        onBoxFilterChange = onBoxFilterChange,
+        onSearchChange = onSearchChange,
+        onEntryClick = onEntryClick,
+        onAddPastLog = onAddPastLog,
+        modifier = modifier.fillMaxSize()
+    )
+}
+
+@Composable
+private fun HistoryList(
+    entries: List<HistoryEntry>,
+    boxes: List<LitterBox>,
+    filter: HistoryFilter,
+    selectedBoxId: Long?,
+    searchQuery: String,
+    onFilterChange: (HistoryFilter) -> Unit,
+    onBoxFilterChange: (Long?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onEntryClick: (HistoryEntry) -> Unit,
+    onAddPastLog: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null
+) {
+    Box(modifier = modifier) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp)
-                .align(Alignment.TopCenter),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = 16.dp,
+                top = 4.dp,
                 bottom = 96.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -96,26 +162,28 @@ fun HistoryScreen(
                 filter = filter,
                 selectedBoxId = selectedBoxId,
                 searchQuery = searchQuery,
-                currentStreak = currentStreak,
-                monthScoopCount = monthScoopCount,
                 onFilterChange = onFilterChange,
                 onBoxFilterChange = onBoxFilterChange,
                 onSearchChange = onSearchChange,
-                onEntryClick = onEntryClick
+                onEntryClick = onEntryClick,
+                onClose = onClose
             )
         }
 
-        ExtendedFloatingActionButton(
+        FloatingActionButton(
             onClick = onAddPastLog,
-            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-            text = { Text(stringResource(R.string.action_add_past_log)) },
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
                 .testTag("add_past_log_fab")
-        )
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.action_add_past_log)
+            )
+        }
     }
 }
 
@@ -125,12 +193,11 @@ fun LazyListScope.litterHistoryItems(
     filter: HistoryFilter,
     selectedBoxId: Long?,
     searchQuery: String,
-    currentStreak: Int,
-    monthScoopCount: Int,
     onFilterChange: (HistoryFilter) -> Unit,
     onBoxFilterChange: (Long?) -> Unit,
     onSearchChange: (String) -> Unit,
-    onEntryClick: (HistoryEntry) -> Unit
+    onEntryClick: (HistoryEntry) -> Unit,
+    onClose: (() -> Unit)? = null
 ) {
     val grouped = entries.groupBy { it.localDateIso }
 
@@ -140,41 +207,29 @@ fun LazyListScope.litterHistoryItems(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.history_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${entries.size} matching entries",
+                    text = stringResource(R.string.history_entry_count, entries.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-    }
-
-    item {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            MiniStatCard(
-                value = "${currentStreak}d",
-                label = "Streak",
-                modifier = Modifier.weight(1f)
-            )
-            MiniStatCard(
-                value = "$monthScoopCount",
-                label = "This month",
-                modifier = Modifier.weight(1f)
-            )
-            MiniStatCard(
-                value = "${entries.count { it is HistoryEntry.DeepClean }}",
-                label = "Deep cleans",
-                modifier = Modifier.weight(1f)
-            )
+            if (onClose != null) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("history_sheet_close")
+                ) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_close)
+                    )
+                }
+            }
         }
     }
 
@@ -221,29 +276,11 @@ fun LazyListScope.litterHistoryItems(
             }
 
             if (filter != HistoryFilter.SCOOPS && boxes.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    boxes.forEach { box ->
-                        FilterChip(
-                            selected = selectedBoxId == box.id,
-                            onClick = {
-                                onBoxFilterChange(if (selectedBoxId == box.id) null else box.id)
-                            },
-                            label = { Text(box.name) },
-                            leadingIcon = {
-                                Icon(
-                                    boxIconVector(box.iconKey),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
-                    }
-                }
+                HistoryBoxFilters(
+                    boxes = boxes,
+                    selectedBoxId = selectedBoxId,
+                    onBoxFilterChange = onBoxFilterChange
+                )
             }
         }
     }
@@ -260,7 +297,7 @@ fun LazyListScope.litterHistoryItems(
                     text = DateUtils.formatDisplayDate(dateIso),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                 )
             }
             items(
@@ -269,6 +306,7 @@ fun LazyListScope.litterHistoryItems(
             ) { entry ->
                 HistoryEntryCard(
                     entry = entry,
+                    boxes = boxes,
                     onClick = { onEntryClick(entry) }
                 )
             }
@@ -276,40 +314,41 @@ fun LazyListScope.litterHistoryItems(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MiniStatCard(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier
+private fun HistoryBoxFilters(
+    boxes: List<LitterBox>,
+    selectedBoxId: Long?,
+    onBoxFilterChange: (Long?) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        boxes.forEach { box ->
+            FilterChip(
+                selected = selectedBoxId == box.id,
+                onClick = {
+                    onBoxFilterChange(if (selectedBoxId == box.id) null else box.id)
+                },
+                label = { Text(box.name) },
+                leadingIcon = {
+                    Icon(
+                        boxIconVector(box.iconKey),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryEntryCard(
     entry: HistoryEntry,
+    boxes: List<LitterBox>,
     onClick: () -> Unit
 ) {
     val isClean = entry is HistoryEntry.DeepClean
@@ -325,7 +364,7 @@ private fun HistoryEntryCard(
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
@@ -335,12 +374,12 @@ private fun HistoryEntryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.Top
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(badgeBg),
                 contentAlignment = Alignment.Center
@@ -352,7 +391,7 @@ private fun HistoryEntryCard(
                     },
                     contentDescription = null,
                     tint = badgeFg,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -365,11 +404,13 @@ private fun HistoryEntryCard(
                     Text(
                         text = when (entry) {
                             is HistoryEntry.Scoop -> "Scooped all ${entry.boxCountSnapshot} boxes"
-                            is HistoryEntry.DeepClean -> "Cleaned ${entry.boxName}"
+                            is HistoryEntry.DeepClean -> entry.title
                         },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = DateUtils.formatTimeMillis(entry.timestampEpochMillis),
                         style = MaterialTheme.typography.labelSmall,
@@ -377,50 +418,60 @@ private fun HistoryEntryCard(
                     )
                 }
 
-                if (entry is HistoryEntry.Scoop) {
-                    val tags = entry.log.tagList()
-                    if (tags.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            tags.forEach { tag ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(50.dp)
-                                ) {
-                                    Text(
-                                        text = tag,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                if (entry is HistoryEntry.DeepClean) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    DeepCleanPawRow(
+                        boxes = boxes,
+                        cleanedBoxIds = entry.cleanedBoxIds
+                    )
                 }
 
                 if (entry.note.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = entry.note,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = when (entry.source) {
-                        "WIDGET" -> "Logged via widget"
-                        "NOTIFICATION" -> "Logged via notification"
-                        "MANUAL" -> "Manually added"
-                        else -> "Logged in app"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+@Composable
+private fun DeepCleanPawRow(
+    boxes: List<LitterBox>,
+    cleanedBoxIds: Set<Long>
+) {
+    val displayBoxes = boxes.ifEmpty {
+        cleanedBoxIds.mapIndexed { index, id ->
+            LitterBox(id = id, name = "Box ${index + 1}")
+        }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.testTag("deep_clean_paw_row")
+    ) {
+        displayBoxes.forEach { box ->
+            val lit = box.id in cleanedBoxIds
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (lit) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Pets,
+                    contentDescription = if (lit) "${box.name} cleaned" else "${box.name} not cleaned",
+                    tint = if (lit) MaterialTheme.colorScheme.onTertiaryContainer
+                    else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }

@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -31,12 +29,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -46,11 +45,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -70,9 +66,7 @@ import com.example.R
 import com.example.data.DashboardSummary
 import com.example.data.model.BoxFreshnessStatus
 import com.example.data.model.FreshnessState
-import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
-import com.example.ui.HistoryFilter
 import com.example.ui.components.FreshnessRing
 import com.example.ui.components.boxIconVector
 import com.example.ui.components.cardHairlineBorder
@@ -91,16 +85,8 @@ fun TodayScreen(
     onOpenTimePicker: () -> Unit,
     onCleanBox: (LitterBox) -> Unit,
     onEditBox: (LitterBox) -> Unit,
-    historyEntries: List<HistoryEntry>,
-    boxes: List<LitterBox>,
-    historyFilter: HistoryFilter,
-    selectedBoxId: Long?,
-    searchQuery: String,
-    onHistoryFilterChange: (HistoryFilter) -> Unit,
-    onHistoryBoxFilterChange: (Long?) -> Unit,
-    onHistorySearchChange: (String) -> Unit,
-    onHistoryEntryClick: (HistoryEntry) -> Unit,
-    onAddPastLog: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val prefs = summary.preferences
@@ -118,10 +104,9 @@ fun TodayScreen(
                 .fillMaxSize()
                 .widthIn(max = maxContentWidth)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -130,8 +115,13 @@ fun TodayScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Keith",
+                            text = stringResource(R.string.page_title_keith),
                             style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = stringResource(R.string.page_job_scooplog),
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
@@ -144,34 +134,18 @@ fun TodayScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        border = cardHairlineBorder(accentHighlight = true),
-                        shape = RoundedCornerShape(50.dp)
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("scoop_open_settings")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = "Current streak",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "${summary.currentStreak}d",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.nav_settings)
+                        )
                     }
                 }
             }
 
-            // Notification permission banner
             item {
                 AnimatedVisibility(visible = !hasNotificationPermission && !prefs.onboardingBannerDismissed) {
                     NotificationPromptBanner(
@@ -182,7 +156,6 @@ fun TodayScreen(
                 }
             }
 
-            // Unified Daily Scoop Hero Card
             item {
                 DailyScoopHeroCard(
                     boxCount = boxCount,
@@ -190,7 +163,6 @@ fun TodayScreen(
                     latestScoopTime = summary.latestTodayScoop?.let {
                         DateUtils.formatTimeMillis(it.timestampEpochMillis)
                     },
-                    latestNote = summary.latestTodayScoop?.note?.takeIf { it.isNotBlank() },
                     reminderEnabled = prefs.dailyReminderEnabled,
                     reminderLabel = reminderLabel,
                     isSnoozed = isSnoozed,
@@ -202,36 +174,26 @@ fun TodayScreen(
                 )
             }
 
-            // 14-day rhythm strip
             item {
                 ScoopRhythmCard(
                     recentDates = summary.recentScoopDates,
                     monthScoopCount = summary.monthScoopCount,
-                    currentStreak = summary.currentStreak
+                    currentStreak = summary.currentStreak,
+                    onOpenHistory = onOpenHistory
                 )
             }
 
-            // Section header for individual box deep cleans
             item {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.section_deep_cleans),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = stringResource(R.string.section_deep_cleans_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.section_deep_cleans),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                     val dueCount = summary.boxes.count {
                         it.state == FreshnessState.OVERDUE || it.state == FreshnessState.DUE_TODAY
                     }
@@ -251,13 +213,12 @@ fun TodayScreen(
                 }
             }
 
-            // Individual box cards (2-column grid or 1-column stack)
             val rows = if (useTwoColumns) summary.boxes.chunked(2) else summary.boxes.map { listOf(it) }
             items(rows.size) { rowIndex ->
                 val rowItems = rows[rowIndex]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     rowItems.forEach { status ->
                         BoxStatusCard(
@@ -272,35 +233,7 @@ fun TodayScreen(
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(8.dp)) }
-
-            litterHistoryItems(
-                entries = historyEntries,
-                boxes = boxes,
-                filter = historyFilter,
-                selectedBoxId = selectedBoxId,
-                searchQuery = searchQuery,
-                currentStreak = summary.currentStreak,
-                monthScoopCount = summary.monthScoopCount,
-                onFilterChange = onHistoryFilterChange,
-                onBoxFilterChange = onHistoryBoxFilterChange,
-                onSearchChange = onHistorySearchChange,
-                onEntryClick = onHistoryEntryClick
-            )
         }
-
-        ExtendedFloatingActionButton(
-            onClick = onAddPastLog,
-            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-            text = { Text(stringResource(R.string.action_add_past_log)) },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
-                .testTag("add_past_log_fab")
-        )
     }
 }
 
@@ -376,7 +309,6 @@ private fun DailyScoopHeroCard(
     boxCount: Int,
     isScoopedToday: Boolean,
     latestScoopTime: String?,
-    latestNote: String?,
     reminderEnabled: Boolean,
     reminderLabel: String,
     isSnoozed: Boolean,
@@ -413,10 +345,9 @@ private fun DailyScoopHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(listOf(startColor, endColor)))
-                .padding(22.dp)
+                .padding(18.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Status pill + adjustable time pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -490,9 +421,8 @@ private fun DailyScoopHeroCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Main headline + animated completion ring
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -508,7 +438,7 @@ private fun DailyScoopHeroCard(
                             Column {
                                 Text(
                                     text = if (done) "All $boxCount Fresh!" else "Ready to Scoop",
-                                    style = MaterialTheme.typography.displaySmall,
+                                    style = MaterialTheme.typography.headlineMedium,
                                     color = contentColor
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -521,30 +451,20 @@ private fun DailyScoopHeroCard(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = subColor
                                 )
-                                if (done && latestNote != null) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "“$latestNote”",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = subColor,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     FreshnessRing(
                         progress = if (isScoopedToday) 1f else 0.12f,
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                        size = 74.dp,
-                        strokeWidth = 7.dp
+                        size = 62.dp,
+                        strokeWidth = 6.dp
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (isScoopedToday) MaterialTheme.colorScheme.primary
@@ -563,24 +483,23 @@ private fun DailyScoopHeroCard(
                                 contentDescription = if (isScoopedToday) "Scooped today" else "Not scooped yet",
                                 tint = if (isScoopedToday) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Action row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
                         onClick = onQuickScoop,
                         shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 18.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -604,25 +523,16 @@ private fun DailyScoopHeroCard(
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
-
-                    FilledTonalIconButton(
+                    OutlinedButton(
                         onClick = onOpenScoopNote,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier
-                            .size(50.dp)
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
-                                shape = CircleShape
-                            )
-                            .testTag("scoop_with_note_button")
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        modifier = Modifier.testTag("scoop_with_note_button")
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.EditNote,
-                            contentDescription = stringResource(R.string.action_add_note)
+                            contentDescription = stringResource(R.string.action_add_note),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -635,35 +545,74 @@ private fun DailyScoopHeroCard(
 private fun ScoopRhythmCard(
     recentDates: Map<String, Boolean>,
     monthScoopCount: Int,
-    currentStreak: Int
+    currentStreak: Int,
+    onOpenHistory: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
         border = cardHairlineBorder(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenHistory)
+            .testTag("open_history_rhythm")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Last 14 Days",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "$monthScoopCount this month · ${currentStreak}d streak",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.history_last_14_days),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "${currentStreak}d",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "$monthScoopCount this month",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.history_open),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -672,28 +621,26 @@ private fun ScoopRhythmCard(
                 val today = DateUtils.todayIso()
                 recentDates.entries.forEach { (dateIso, scooped) ->
                     val isToday = dateIso == today
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isToday) 18.dp else 14.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        scooped -> MaterialTheme.colorScheme.primary
-                                        isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (scooped && isToday) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
+                    Box(
+                        modifier = Modifier
+                            .size(if (isToday) 18.dp else 14.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    scooped -> MaterialTheme.colorScheme.primary
+                                    isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (scooped && isToday) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
                         }
                     }
                 }
@@ -711,9 +658,12 @@ private fun BoxStatusCard(
 ) {
     val accent = freshnessAccentColor(status.state)
     val trackColor = accent.copy(alpha = 0.24f)
+    val location = status.box.locationHint.trim()
+    val showLocation = location.isNotBlank() &&
+        !status.box.name.contains(location, ignoreCase = true)
 
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         border = cardHairlineBorder(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier
@@ -723,7 +673,7 @@ private fun BoxStatusCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -734,14 +684,14 @@ private fun BoxStatusCard(
                     progress = status.progressFraction,
                     color = accent,
                     trackColor = trackColor,
-                    size = 50.dp,
-                    strokeWidth = 5.dp
+                    size = 40.dp,
+                    strokeWidth = 4.dp
                 ) {
                     Icon(
                         imageVector = boxIconVector(status.box.iconKey),
                         contentDescription = status.box.name,
                         tint = accent,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Surface(
@@ -754,29 +704,28 @@ private fun BoxStatusCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = accent,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = status.box.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (status.box.locationHint.isNotBlank()) {
+            if (showLocation) {
                 Text(
-                    text = status.box.locationHint,
+                    text = location,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = status.countdownLabel,
                 style = MaterialTheme.typography.labelMedium,
@@ -788,19 +737,12 @@ private fun BoxStatusCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = status.lastCleanDateIso?.let {
-                    "Last: ${DateUtils.formatShortDate(it)}"
-                } ?: "Every ${status.box.deepCleanIntervalDays} days",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-            )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = onClean,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("clean_box_button_${status.box.id}")
