@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -100,6 +101,7 @@ fun SettingsScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -117,11 +119,28 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (onClose != null) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("settings_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_close)
+                            )
+                        }
+                    }
+                }
             }
 
             // Material You Color Picker & Dynamic Option
@@ -556,7 +575,7 @@ fun SettingsScreen(
                                 onClick = {
                                     val pinned = requestPinWidget(context, QuickScoopWidgetReceiver::class.java)
                                     if (!pinned) {
-                                        onShowMessage("Long-press your home screen → Widgets → ScoopLog")
+                                        onShowMessage("Long-press your home screen → Widgets → Keith")
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -567,7 +586,7 @@ fun SettingsScreen(
                                 onClick = {
                                     val pinned = requestPinWidget(context, BoxesOverviewWidgetReceiver::class.java)
                                     if (!pinned) {
-                                        onShowMessage("Long-press your home screen → Widgets → ScoopLog")
+                                        onShowMessage("Long-press your home screen → Widgets → Keith")
                                     }
                                 },
                                 modifier = Modifier.weight(1f)

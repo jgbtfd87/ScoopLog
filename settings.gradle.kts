@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ScoopLog"
+rootProject.name = "Keith"
 
 include(":app")

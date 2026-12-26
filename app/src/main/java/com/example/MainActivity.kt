@@ -8,33 +8,32 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,11 +54,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
 import com.example.data.model.LogSource
@@ -72,7 +66,7 @@ import com.example.ui.components.EditBoxSheet
 import com.example.ui.components.EditHistoryEntrySheet
 import com.example.ui.components.ReminderTimePickerDialog
 import com.example.ui.components.ScoopNoteSheet
-import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.GarbageDayScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
 import com.example.ui.theme.ScoopLogTheme
@@ -80,25 +74,6 @@ import com.example.util.DateUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-object Routes {
-    const val TODAY = "today"
-    const val HISTORY = "history"
-    const val SETTINGS = "settings"
-}
-
-private data class NavDestination(
-    val route: String,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
-
-private val DESTINATIONS = listOf(
-    NavDestination(Routes.TODAY, R.string.nav_today, Icons.Rounded.Today, Icons.Outlined.Today),
-    NavDestination(Routes.HISTORY, R.string.nav_history, Icons.Rounded.History, Icons.Outlined.History),
-    NavDestination(Routes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings)
-)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,11 +91,13 @@ class MainActivity : ComponentActivity() {
 private fun ScoopLogApp(viewModel: MainViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    var showSettings by remember { mutableStateOf(false) }
 
     val preferences by viewModel.preferencesState.collectAsStateWithLifecycle()
     val dashboard by viewModel.dashboardState.collectAsStateWithLifecycle()
+    val garbageDay by viewModel.garbageDayState.collectAsStateWithLifecycle()
     val boxes by viewModel.boxesState.collectAsStateWithLifecycle()
     val historyEntries by viewModel.filteredHistory.collectAsStateWithLifecycle()
     val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
@@ -156,7 +133,7 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
         hasNotifPermission = granted || ReminderScheduler.hasNotificationPermission(context)
         if (granted) {
             scope.launch {
-                snackbarHostState.showSnackbar("Daily scoop alerts enabled")
+                snackbarHostState.showSnackbar("Alerts enabled")
             }
         }
     }
@@ -240,6 +217,16 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
                         else viewModel.undoDeepClean(event.log)
                     }
                 }
+                is UiEvent.ShowGarbageUndo -> {
+                    val res = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = context.getString(R.string.action_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        viewModel.undoGarbageOut()
+                    }
+                }
             }
         }
     }
@@ -249,169 +236,153 @@ private fun ScoopLogApp(viewModel: MainViewModel) {
         dynamicColor = preferences.dynamicColorEnabled,
         themeMode = preferences.themeMode
     ) {
-        val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route ?: Routes.TODAY
+        BackHandler(enabled = showSettings) {
+            showSettings = false
+        }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 600.dp
-
-            Scaffold(
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    if (!useRail) {
-                        NavigationBar {
-                            DESTINATIONS.forEach { dest ->
-                                val selected = currentRoute == dest.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(dest.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(dest.labelRes)) },
-                                    modifier = Modifier.testTag("nav_${dest.route}")
-                                )
-                            }
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { innerPadding ->
+            if (showSettings) {
+                SettingsScreen(
+                    preferences = preferences,
+                    boxes = boxes,
+                    hasNotificationPermission = hasNotifPermission,
+                    canScheduleExactAlarms = canScheduleExactAlarms,
+                    onRequestNotificationPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                    }
-                }
-            ) { innerPadding ->
-                Row(
+                    },
+                    onOpenExactAlarmSettings = {
+                        runCatching {
+                            context.startActivity(
+                                ReminderScheduler.createExactAlarmSettingsIntent(context)
+                            )
+                        }
+                    },
+                    onToggleDynamicColor = { viewModel.setDynamicColor(it) },
+                    onSelectPalette = { viewModel.setPalette(it) },
+                    onSelectThemeMode = { viewModel.setThemeMode(it) },
+                    onToggleDailyReminder = { enabled ->
+                        viewModel.setDailyReminder(
+                            enabled,
+                            preferences.dailyReminderHour,
+                            preferences.dailyReminderMinute
+                        )
+                    },
+                    onOpenTimePicker = { showTimePicker = true },
+                    onSelectDeepCleanHour = { viewModel.setDeepCleanReminderHour(it) },
+                    onEditBox = { editBoxTarget = true to it },
+                    onAddBox = { editBoxTarget = true to null },
+                    onExportBackup = {
+                        exportLauncher.launch("keith-backup-${DateUtils.todayIso()}.json")
+                    },
+                    onImportBackup = {
+                        importLauncher.launch(arrayOf("application/json", "text/plain"))
+                    },
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
+                    onClose = { showSettings = false },
+                    modifier = Modifier.padding(innerPadding)
+                )
+            } else {
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 12.dp)
                         ) {
-                            DESTINATIONS.forEach { dest ->
-                                val selected = currentRoute == dest.route
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(dest.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes)
+                            repeat(2) { index ->
+                                val selected = pagerState.currentPage == index
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (selected) 9.dp else 7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outlineVariant
                                         )
-                                    },
-                                    label = { Text(stringResource(dest.labelRes)) },
-                                    modifier = Modifier.testTag("rail_${dest.route}")
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = { showSettings = true },
+                            modifier = Modifier.testTag("open_settings")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.nav_settings)
+                            )
                         }
                     }
 
-                    NavHost(
-                        navController = navController,
-                        startDestination = Routes.TODAY,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        composable(Routes.TODAY) {
-                            val summary = dashboard
-                            if (summary == null) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("keith_pager")
+                    ) { page ->
+                        when (page) {
+                            0 -> {
+                                val summary = dashboard
+                                if (summary == null) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator()
+                                    }
+                                } else {
+                                    TodayScreen(
+                                        summary = summary,
+                                        hasNotificationPermission = hasNotifPermission,
+                                        onRequestNotificationPermission = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                        },
+                                        onDismissBanner = { viewModel.dismissBanner() },
+                                        onQuickScoop = { viewModel.scoopAll() },
+                                        onOpenScoopNote = { showScoopNoteSheet = true },
+                                        onCancelSnooze = { viewModel.cancelSnooze() },
+                                        onOpenTimePicker = { showTimePicker = true },
+                                        onCleanBox = { cleanTargetBox = it },
+                                        onEditBox = { editBoxTarget = true to it },
+                                        historyEntries = historyEntries,
+                                        boxes = boxes,
+                                        historyFilter = historyFilter,
+                                        selectedBoxId = selectedBoxFilterId,
+                                        searchQuery = searchQuery,
+                                        onHistoryFilterChange = { viewModel.historyFilter.value = it },
+                                        onHistoryBoxFilterChange = { viewModel.selectedBoxFilterId.value = it },
+                                        onHistorySearchChange = { viewModel.searchQuery.value = it },
+                                        onHistoryEntryClick = { editHistoryTarget = it },
+                                        onAddPastLog = { showAddPastLogSheet = true }
+                                    )
                                 }
-                            } else {
-                                TodayScreen(
-                                    summary = summary,
-                                    hasNotificationPermission = hasNotifPermission,
-                                    onRequestNotificationPermission = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    },
-                                    onDismissBanner = { viewModel.dismissBanner() },
-                                    onQuickScoop = { viewModel.scoopAll() },
-                                    onOpenScoopNote = { showScoopNoteSheet = true },
-                                    onCancelSnooze = { viewModel.cancelSnooze() },
-                                    onOpenTimePicker = { showTimePicker = true },
-                                    onCleanBox = { cleanTargetBox = it },
-                                    onEditBox = { editBoxTarget = true to it }
-                                )
                             }
-                        }
-
-                        composable(Routes.HISTORY) {
-                            HistoryScreen(
-                                entries = historyEntries,
-                                boxes = boxes,
-                                filter = historyFilter,
-                                selectedBoxId = selectedBoxFilterId,
-                                searchQuery = searchQuery,
-                                currentStreak = dashboard?.currentStreak ?: 0,
-                                monthScoopCount = dashboard?.monthScoopCount ?: 0,
-                                onFilterChange = { viewModel.historyFilter.value = it },
-                                onBoxFilterChange = { viewModel.selectedBoxFilterId.value = it },
-                                onSearchChange = { viewModel.searchQuery.value = it },
-                                onEntryClick = { editHistoryTarget = it },
-                                onAddPastLog = { showAddPastLogSheet = true }
-                            )
-                        }
-
-                        composable(Routes.SETTINGS) {
-                            SettingsScreen(
-                                preferences = preferences,
-                                boxes = boxes,
+                            else -> GarbageDayScreen(
+                                status = garbageDay,
                                 hasNotificationPermission = hasNotifPermission,
-                                canScheduleExactAlarms = canScheduleExactAlarms,
+                                bannerDismissed = preferences.onboardingBannerDismissed,
                                 onRequestNotificationPermission = {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
                                 },
-                                onOpenExactAlarmSettings = {
-                                    runCatching {
-                                        context.startActivity(
-                                            ReminderScheduler.createExactAlarmSettingsIntent(context)
-                                        )
-                                    }
-                                },
-                                onToggleDynamicColor = { viewModel.setDynamicColor(it) },
-                                onSelectPalette = { viewModel.setPalette(it) },
-                                onSelectThemeMode = { viewModel.setThemeMode(it) },
-                                onToggleDailyReminder = { enabled ->
-                                    viewModel.setDailyReminder(
-                                        enabled,
-                                        preferences.dailyReminderHour,
-                                        preferences.dailyReminderMinute
-                                    )
-                                },
-                                onOpenTimePicker = { showTimePicker = true },
-                                onSelectDeepCleanHour = { viewModel.setDeepCleanReminderHour(it) },
-                                onEditBox = { editBoxTarget = true to it },
-                                onAddBox = { editBoxTarget = true to null },
-                                onExportBackup = {
-                                    exportLauncher.launch("scooplog-backup-${DateUtils.todayIso()}.json")
-                                },
-                                onImportBackup = {
-                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
-                                },
-                                onShowMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                onDismissBanner = { viewModel.dismissBanner() },
+                                onMarkGarbageOut = { viewModel.markGarbageOut() }
                             )
                         }
                     }

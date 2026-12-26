@@ -176,7 +176,7 @@ class QuickScoopWidget : GlanceAppWidget() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ScoopLog",
+                            text = "Keith",
                             style = TextStyle(
                                 color = GlanceTheme.colors.primary,
                                 fontSize = 11.sp,

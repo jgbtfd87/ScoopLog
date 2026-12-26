@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -44,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +70,9 @@ import com.example.R
 import com.example.data.DashboardSummary
 import com.example.data.model.BoxFreshnessStatus
 import com.example.data.model.FreshnessState
+import com.example.data.model.HistoryEntry
 import com.example.data.model.LitterBox
+import com.example.ui.HistoryFilter
 import com.example.ui.components.FreshnessRing
 import com.example.ui.components.boxIconVector
 import com.example.ui.components.cardHairlineBorder
@@ -86,6 +91,16 @@ fun TodayScreen(
     onOpenTimePicker: () -> Unit,
     onCleanBox: (LitterBox) -> Unit,
     onEditBox: (LitterBox) -> Unit,
+    historyEntries: List<HistoryEntry>,
+    boxes: List<LitterBox>,
+    historyFilter: HistoryFilter,
+    selectedBoxId: Long?,
+    searchQuery: String,
+    onHistoryFilterChange: (HistoryFilter) -> Unit,
+    onHistoryBoxFilterChange: (Long?) -> Unit,
+    onHistorySearchChange: (String) -> Unit,
+    onHistoryEntryClick: (HistoryEntry) -> Unit,
+    onAddPastLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val prefs = summary.preferences
@@ -103,7 +118,7 @@ fun TodayScreen(
                 .fillMaxSize()
                 .widthIn(max = maxContentWidth)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
@@ -115,7 +130,7 @@ fun TodayScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ScoopLog",
+                            text = "Keith",
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -258,8 +273,34 @@ fun TodayScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item { Spacer(modifier = Modifier.height(8.dp)) }
+
+            litterHistoryItems(
+                entries = historyEntries,
+                boxes = boxes,
+                filter = historyFilter,
+                selectedBoxId = selectedBoxId,
+                searchQuery = searchQuery,
+                currentStreak = summary.currentStreak,
+                monthScoopCount = summary.monthScoopCount,
+                onFilterChange = onHistoryFilterChange,
+                onBoxFilterChange = onHistoryBoxFilterChange,
+                onSearchChange = onHistorySearchChange,
+                onEntryClick = onHistoryEntryClick
+            )
         }
+
+        ExtendedFloatingActionButton(
+            onClick = onAddPastLog,
+            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            text = { Text(stringResource(R.string.action_add_past_log)) },
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp)
+                .testTag("add_past_log_fab")
+        )
     }
 }
 

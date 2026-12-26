@@ -18,6 +18,7 @@ import com.example.R
 import com.example.data.model.DeepCleanLog
 import com.example.data.model.LitterBox
 import com.example.data.model.UserPreferences
+import com.example.garbage.GarbageDayRules
 import com.example.util.DateUtils
 import java.util.Calendar
 
@@ -25,6 +26,7 @@ object ReminderScheduler {
 
     const val CHANNEL_DAILY_SCOOP = "daily_scoop_channel"
     const val CHANNEL_DEEP_CLEAN = "deep_clean_channel"
+    const val CHANNEL_GARBAGE_DAY = "garbage_day_channel"
 
     const val ACTION_TRIGGER_DAILY_SCOOP = "com.example.scooplog.ACTION_TRIGGER_DAILY_SCOOP"
     const val ACTION_TRIGGER_SNOOZED_SCOOP = "com.example.scooplog.ACTION_TRIGGER_SNOOZED_SCOOP"
@@ -34,6 +36,8 @@ object ReminderScheduler {
     const val ACTION_SNOOZE_SCOOP = "com.example.scooplog.ACTION_SNOOZE_SCOOP"
     const val ACTION_MARK_CLEANED = "com.example.scooplog.ACTION_MARK_CLEANED"
     const val ACTION_SNOOZE_CLEAN = "com.example.scooplog.ACTION_SNOOZE_CLEAN"
+    const val ACTION_TRIGGER_GARBAGE = "com.example.keith.ACTION_TRIGGER_GARBAGE"
+    const val ACTION_MARK_GARBAGE_OUT = "com.example.keith.ACTION_MARK_GARBAGE_OUT"
 
     const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
     const val EXTRA_BOX_ID = "extra_box_id"
@@ -43,6 +47,7 @@ object ReminderScheduler {
 
     const val NOTIF_ID_DAILY_SCOOP = 1001
     private const val NOTIF_ID_DEEP_CLEAN_BASE = 2000
+    const val NOTIF_ID_GARBAGE = 3001
 
     private const val REQ_SCOOP_CONTENT = 11
     private const val REQ_SNOOZE_1H = 13
@@ -51,6 +56,8 @@ object ReminderScheduler {
     private const val REQ_DAILY_SCOOP = 3001
     private const val REQ_SNOOZED_SCOOP = 3002
     private const val REQ_DEEP_CLEAN_BASE = 4000
+    private const val REQ_GARBAGE = 5001
+    private const val REQ_GARBAGE_CONTENT = 21
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -73,8 +80,18 @@ object ReminderScheduler {
                 description = context.getString(R.string.channel_deep_clean_desc)
             }
 
+            val garbageChannel = NotificationChannel(
+                CHANNEL_GARBAGE_DAY,
+                context.getString(R.string.channel_garbage_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = context.getString(R.string.channel_garbage_desc)
+                enableVibration(true)
+            }
+
             manager.createNotificationChannel(scoopChannel)
             manager.createNotificationChannel(cleanChannel)
+            manager.createNotificationChannel(garbageChannel)
         }
     }
 
@@ -390,5 +407,78 @@ object ReminderScheduler {
             manager.cancel(notifId)
             manager.notify(notifId, notification)
         }
+    }
+
+    fun scheduleNextGarbageReminder(
+        context: Context,
+        prefs: UserPreferences,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = garbageAlarmIntent(context)
+        val triggerAt = GarbageDayRules.nextTriggerMillis(prefs.garbageAcknowledgedDateIso, nowMillis)
+        scheduleAlarmExactOrFallback(context, alarmManager, triggerAt, intent)
+    }
+
+    fun cancelGarbageAlarm(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(garbageAlarmIntent(context))
+    }
+
+    fun cancelGarbageNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIF_ID_GARBAGE)
+    }
+
+    fun showGarbageNotification(context: Context, isFollowUp: Boolean) {
+        if (!hasNotificationPermission(context)) return
+        createChannels(context)
+
+        val markOutIntent = PendingIntent.getBroadcast(
+            context,
+            REQ_GARBAGE_CONTENT,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = ACTION_MARK_GARBAGE_OUT
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (isFollowUp) {
+            context.getString(R.string.notif_garbage_followup_title)
+        } else {
+            context.getString(R.string.notif_garbage_title)
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_GARBAGE_DAY)
+            .setSmallIcon(R.drawable.ic_stat_trash)
+            .setContentTitle(title)
+            .setContentText(context.getString(R.string.notif_garbage_body))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setOnlyAlertOnce(false)
+            .setSilent(false)
+            .setAutoCancel(true)
+            .setContentIntent(markOutIntent)
+            .addAction(0, context.getString(R.string.notif_action_garbage_out), markOutIntent)
+            .build()
+
+        runCatching {
+            val manager = NotificationManagerCompat.from(context)
+            manager.cancel(NOTIF_ID_GARBAGE)
+            manager.notify(NOTIF_ID_GARBAGE, notification)
+        }
+    }
+
+    private fun garbageAlarmIntent(context: Context): PendingIntent {
+        return PendingIntent.getBroadcast(
+            context,
+            REQ_GARBAGE,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = ACTION_TRIGGER_GARBAGE
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 }

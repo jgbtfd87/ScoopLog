@@ -6,7 +6,7 @@
     android:minHeight="110dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="100dp"
-    android:previewImage="@drawable/scooplog_icon_fg_1797726348401"
+    android:previewImage="@drawable/keith_icon"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

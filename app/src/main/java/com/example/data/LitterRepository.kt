@@ -12,6 +12,7 @@ import com.example.data.model.PaletteId
 import com.example.data.model.ScoopLog
 import com.example.data.model.ThemeMode
 import com.example.data.model.UserPreferences
+import com.example.garbage.GarbageDayRules
 import com.example.notifications.ReminderScheduler
 import com.example.util.DateUtils
 import com.example.widget.WidgetSyncManager
@@ -311,6 +312,60 @@ class LitterRepository(
         boxes.forEach { box ->
             ReminderScheduler.scheduleBoxDeepClean(context, box, cleanDao.getLatestForBox(box.id), prefs)
         }
+        maybeCatchUpGarbageReminder(prefs)
+        ReminderScheduler.scheduleNextGarbageReminder(context, preferences.getSnapshot())
+    }
+
+    suspend fun handleGarbageReminderTrigger(nowMillis: Long = System.currentTimeMillis()) {
+        val prefs = preferences.getSnapshot()
+        if (GarbageDayRules.shouldShowReminder(prefs.garbageAcknowledgedDateIso, nowMillis)) {
+            val hour = GarbageDayRules.latestDueHour(nowMillis) ?: GarbageDayRules.REMINDER_START_HOUR
+            val isFollowUp = hour > GarbageDayRules.REMINDER_START_HOUR
+            ReminderScheduler.showGarbageNotification(context, isFollowUp = isFollowUp)
+            preferences.setGarbageLastAlert(DateUtils.todayIso(nowMillis), hour)
+        }
+        ReminderScheduler.scheduleNextGarbageReminder(context, preferences.getSnapshot(), nowMillis)
+    }
+
+    suspend fun maybeCatchUpGarbageReminder(
+        prefs: UserPreferences? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val snapshot = prefs ?: preferences.getSnapshot()
+        if (
+            GarbageDayRules.shouldCatchUpReminder(
+                acknowledgedDateIso = snapshot.garbageAcknowledgedDateIso,
+                lastAlertDateIso = snapshot.garbageLastAlertDateIso,
+                lastAlertHour = snapshot.garbageLastAlertHour,
+                nowMillis = nowMillis
+            )
+        ) {
+            val hour = GarbageDayRules.latestDueHour(nowMillis) ?: return
+            ReminderScheduler.showGarbageNotification(
+                context,
+                isFollowUp = hour > GarbageDayRules.REMINDER_START_HOUR
+            )
+            preferences.setGarbageLastAlert(DateUtils.todayIso(nowMillis), hour)
+        }
+    }
+
+    suspend fun acknowledgeGarbageOut(
+        sourceFromNotification: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!GarbageDayRules.isWednesday(nowMillis)) return false
+        val today = DateUtils.todayIso(nowMillis)
+        preferences.setGarbageAcknowledged(today, nowMillis)
+        ReminderScheduler.cancelGarbageNotification(context)
+        ReminderScheduler.scheduleNextGarbageReminder(context, preferences.getSnapshot(), nowMillis)
+        return true
+    }
+
+    suspend fun undoGarbageOut(nowMillis: Long = System.currentTimeMillis()) {
+        preferences.clearGarbageAcknowledged()
+        val prefs = preferences.getSnapshot()
+        maybeCatchUpGarbageReminder(prefs, nowMillis)
+        ReminderScheduler.scheduleNextGarbageReminder(context, preferences.getSnapshot(), nowMillis)
     }
 
     suspend fun exportBackupJson(): String {

@@ -220,7 +220,11 @@ data class UserPreferences(
     val snoozedUntilEpochMillis: Long = 0L,
     val activeSnoozeDateIso: String = "",
     val deepCleanReminderHour: Int = 10,
-    val onboardingBannerDismissed: Boolean = false
+    val onboardingBannerDismissed: Boolean = false,
+    val garbageAcknowledgedDateIso: String = "",
+    val garbageAcknowledgedAtEpochMillis: Long = 0L,
+    val garbageLastAlertDateIso: String = "",
+    val garbageLastAlertHour: Int = 0
 ) {
     fun isSnoozeActive(
         nowMillis: Long = System.currentTimeMillis(),

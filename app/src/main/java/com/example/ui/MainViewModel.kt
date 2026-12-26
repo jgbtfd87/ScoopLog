@@ -13,12 +13,15 @@ import com.example.data.model.PaletteId
 import com.example.data.model.ScoopLog
 import com.example.data.model.ThemeMode
 import com.example.data.model.UserPreferences
+import com.example.garbage.GarbageDayRules
+import com.example.util.DateUtils
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,6 +35,38 @@ sealed class UiEvent {
     data class ShowMessage(val message: String) : UiEvent()
     data class ShowScoopUndo(val message: String, val log: ScoopLog) : UiEvent()
     data class ShowCleanUndo(val message: String, val log: DeepCleanLog) : UiEvent()
+    data class ShowGarbageUndo(val message: String) : UiEvent()
+}
+
+data class GarbageDayStatus(
+    val isGarbageDay: Boolean,
+    val isTakenOut: Boolean,
+    val takenOutAtEpochMillis: Long,
+    val nextReminderLabel: String,
+    val scheduleLabel: String
+) {
+    companion object {
+        fun from(prefs: UserPreferences, nowMillis: Long = System.currentTimeMillis()): GarbageDayStatus {
+            val isGarbageDay = GarbageDayRules.isWednesday(nowMillis)
+            val isTakenOut = GarbageDayRules.isTakenOut(prefs.garbageAcknowledgedDateIso, nowMillis)
+            val nextMillis = GarbageDayRules.nextTriggerMillis(prefs.garbageAcknowledgedDateIso, nowMillis)
+            val nextTimeLabel = DateUtils.formatTimeMillis(nextMillis)
+            val todayIso = DateUtils.todayIso(nowMillis)
+            val nextDateIso = DateUtils.toIsoDate(nextMillis)
+            val nextDay = DateUtils.formatDisplayDate(nextDateIso, todayIso)
+            return GarbageDayStatus(
+                isGarbageDay = isGarbageDay,
+                isTakenOut = isTakenOut,
+                takenOutAtEpochMillis = prefs.garbageAcknowledgedAtEpochMillis,
+                nextReminderLabel = if (nextDateIso == todayIso) {
+                    "Next reminder · $nextTimeLabel"
+                } else {
+                    "Next alert · $nextDay $nextTimeLabel"
+                },
+                scheduleLabel = "Wednesday · 8:00 AM, then 9, 10, and 11 AM if still needed"
+            )
+        }
+    }
 }
 
 class MainViewModel(
@@ -43,6 +78,10 @@ class MainViewModel(
 
     val dashboardState: StateFlow<DashboardSummary?> = repository.dashboardFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val garbageDayState: StateFlow<GarbageDayStatus> = repository.preferencesFlow
+        .map { GarbageDayStatus.from(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GarbageDayStatus.from(UserPreferences()))
 
     val boxesState: StateFlow<List<LitterBox>> = repository.boxesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -242,6 +281,21 @@ class MainViewModel(
 
     fun dismissBanner() {
         viewModelScope.launch { repository.dismissOnboardingBanner() }
+    }
+
+    fun markGarbageOut() {
+        viewModelScope.launch {
+            val marked = repository.acknowledgeGarbageOut()
+            if (marked) {
+                _events.emit(UiEvent.ShowGarbageUndo("Trash marked as out"))
+            } else {
+                _events.emit(UiEvent.ShowMessage("Garbage day is Wednesday"))
+            }
+        }
+    }
+
+    fun undoGarbageOut() {
+        viewModelScope.launch { repository.undoGarbageOut() }
     }
 
     suspend fun exportBackupJson(): String = repository.exportBackupJson()

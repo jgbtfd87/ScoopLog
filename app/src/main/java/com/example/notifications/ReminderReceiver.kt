@@ -110,6 +110,21 @@ class ReminderReceiver : BroadcastReceiver() {
                             repo.snoozeDeepClean(boxId = boxId, days = 1)
                         }
                     }
+
+                    ReminderScheduler.ACTION_TRIGGER_GARBAGE -> {
+                        repo.handleGarbageReminderTrigger()
+                    }
+
+                    ReminderScheduler.ACTION_MARK_GARBAGE_OUT -> {
+                        repo.acknowledgeGarbageOut(sourceFromNotification = true)
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context.applicationContext,
+                                context.getString(R.string.notif_garbage_logged_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 }
             } finally {
                 pendingResult.finish()

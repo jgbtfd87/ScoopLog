@@ -1,18 +1,43 @@
 <resources>
-    <string name="app_name">ScoopLog</string>
+    <string name="app_name">Keith</string>
 
     <!-- Navigation -->
     <string name="nav_today">Today</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
+    <string name="nav_garbage">Garbage Day</string>
+    <string name="action_close">Close</string>
 
     <!-- Notifications -->
     <string name="channel_scoop_name">Daily Scoop Reminders</string>
     <string name="channel_scoop_desc">Daily alerts to scoop your litter boxes with snooze options</string>
     <string name="channel_deep_clean_name">Box Deep-Clean Reminders</string>
     <string name="channel_deep_clean_desc">Less frequent alerts when an individual litter box needs a full wash and refill</string>
-    <string name="notif_scoop_title">ScoopLog — Due</string>
-    <string name="notif_scoop_snoozed_title">ScoopLog — Snoozed</string>
+    <string name="channel_garbage_name">Garbage Day Reminders</string>
+    <string name="channel_garbage_desc">Wednesday alerts to take the trash out, starting at 8:00 AM</string>
+    <string name="notif_garbage_title">Keith — Garbage day</string>
+    <string name="notif_garbage_followup_title">Keith — Trash still out?</string>
+    <string name="notif_garbage_body">Tap when the trash is out</string>
+    <string name="notif_garbage_logged_toast">Trash marked as out</string>
+    <string name="notif_action_garbage_out">Trash is out</string>
+    <string name="garbage_title">Garbage Day</string>
+    <string name="garbage_subtitle_ready">Take the trash out this morning</string>
+    <string name="garbage_subtitle_done">Trash is out for this Wednesday</string>
+    <string name="garbage_subtitle_waiting">Next garbage day is Wednesday</string>
+    <string name="garbage_hero_ready">Ready to take out</string>
+    <string name="garbage_hero_done">Trash is out</string>
+    <string name="garbage_hero_waiting">Not today</string>
+    <string name="garbage_hero_ready_sub">One tap confirms it, and the later reminders stop</string>
+    <string name="garbage_hero_done_sub">Logged at %1$s</string>
+    <string name="garbage_hero_waiting_sub">Reminders start Wednesday at 8:00 AM</string>
+    <string name="action_garbage_out">Trash is out</string>
+    <string name="action_garbage_done">Already marked out</string>
+    <string name="garbage_banner_title">Turn on garbage day alerts</string>
+    <string name="garbage_banner_body">Wednesday reminders start at 8:00 AM and stop after you confirm the trash is out.</string>
+    <string name="garbage_schedule_title">Wednesday reminders</string>
+    <string name="garbage_schedule_body">8:00 AM first alert, then 9:00, 10:00, and 11:00 AM if you have not confirmed yet.</string>
+    <string name="notif_scoop_title">Keith — Due</string>
+    <string name="notif_scoop_snoozed_title">Keith — Snoozed</string>
     <string name="notif_scoop_body">Tap to scoop all</string>
     <string name="notif_scoop_logged_toast">Scooped all boxes</string>
     <string name="notif_action_snooze_1h">Snooze 1h</string>
@@ -27,7 +52,7 @@
     <string name="widget_quick_scoop_desc">Daily scoop status for all boxes with a one-tap Scoop button.</string>
     <string name="widget_boxes_label">Litter Boxes Overview</string>
     <string name="widget_boxes_desc">Daily scoop status plus individual deep-clean countdowns for all 4 boxes.</string>
-    <string name="ic_notification_desc">ScoopLog notification</string>
+    <string name="ic_notification_desc">Keith notification</string>
 
     <!-- Today screen -->
     <string name="today_subtitle_all_done">All %1$d boxes are fresh today</string>
@@ -77,5 +102,5 @@
     <string name="settings_export">Export Backup</string>
     <string name="settings_import">Import Backup</string>
     <string name="settings_widgets">Home Screen Widgets</string>
-    <string name="settings_widgets_sub">Long-press your home screen, choose Widgets, then pick ScoopLog for Quick Scoop or Boxes Overview.</string>
+    <string name="settings_widgets_sub">Long-press your home screen, choose Widgets, then pick Keith for Quick Scoop or Boxes Overview.</string>
 </resources>

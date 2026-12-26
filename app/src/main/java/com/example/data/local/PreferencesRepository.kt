@@ -31,6 +31,10 @@ class PreferencesRepository(private val context: Context) {
         val ACTIVE_SNOOZE_DATE = stringPreferencesKey("active_snooze_date")
         val DEEP_CLEAN_HOUR = intPreferencesKey("deep_clean_reminder_hour")
         val BANNER_DISMISSED = booleanPreferencesKey("onboarding_banner_dismissed")
+        val GARBAGE_ACKNOWLEDGED_DATE = stringPreferencesKey("garbage_acknowledged_date")
+        val GARBAGE_ACKNOWLEDGED_AT = longPreferencesKey("garbage_acknowledged_at")
+        val GARBAGE_LAST_ALERT_DATE = stringPreferencesKey("garbage_last_alert_date")
+        val GARBAGE_LAST_ALERT_HOUR = intPreferencesKey("garbage_last_alert_hour")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.scoopLogDataStore.data.map { prefs ->
@@ -46,7 +50,11 @@ class PreferencesRepository(private val context: Context) {
             snoozedUntilEpochMillis = prefs[Keys.SNOOZED_UNTIL] ?: 0L,
             activeSnoozeDateIso = prefs[Keys.ACTIVE_SNOOZE_DATE] ?: "",
             deepCleanReminderHour = prefs[Keys.DEEP_CLEAN_HOUR] ?: 10,
-            onboardingBannerDismissed = prefs[Keys.BANNER_DISMISSED] ?: false
+            onboardingBannerDismissed = prefs[Keys.BANNER_DISMISSED] ?: false,
+            garbageAcknowledgedDateIso = prefs[Keys.GARBAGE_ACKNOWLEDGED_DATE] ?: "",
+            garbageAcknowledgedAtEpochMillis = prefs[Keys.GARBAGE_ACKNOWLEDGED_AT] ?: 0L,
+            garbageLastAlertDateIso = prefs[Keys.GARBAGE_LAST_ALERT_DATE] ?: "",
+            garbageLastAlertHour = prefs[Keys.GARBAGE_LAST_ALERT_HOUR] ?: 0
         )
     }
 
@@ -92,6 +100,27 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun dismissBanner() {
         context.scoopLogDataStore.edit { it[Keys.BANNER_DISMISSED] = true }
+    }
+
+    suspend fun setGarbageAcknowledged(dateIso: String, atEpochMillis: Long) {
+        context.scoopLogDataStore.edit {
+            it[Keys.GARBAGE_ACKNOWLEDGED_DATE] = dateIso
+            it[Keys.GARBAGE_ACKNOWLEDGED_AT] = atEpochMillis
+        }
+    }
+
+    suspend fun clearGarbageAcknowledged() {
+        context.scoopLogDataStore.edit {
+            it[Keys.GARBAGE_ACKNOWLEDGED_DATE] = ""
+            it[Keys.GARBAGE_ACKNOWLEDGED_AT] = 0L
+        }
+    }
+
+    suspend fun setGarbageLastAlert(dateIso: String, hour: Int) {
+        context.scoopLogDataStore.edit {
+            it[Keys.GARBAGE_LAST_ALERT_DATE] = dateIso
+            it[Keys.GARBAGE_LAST_ALERT_HOUR] = hour
+        }
     }
 
     suspend fun applyImported(prefs: UserPreferences) {

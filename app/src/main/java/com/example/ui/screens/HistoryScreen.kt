@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,7 +43,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,10 +76,6 @@ fun HistoryScreen(
     onAddPastLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val grouped = remember(entries) {
-        entries.groupBy { it.localDateIso }
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -94,150 +90,19 @@ fun HistoryScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.history_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "${entries.size} matching entries",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            // Stats row
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MiniStatCard(
-                        value = "${currentStreak}d",
-                        label = "Streak",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MiniStatCard(
-                        value = "$monthScoopCount",
-                        label = "This month",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MiniStatCard(
-                        value = "${entries.count { it is HistoryEntry.DeepClean }}",
-                        label = "Deep cleans",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Search bar
-            item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(stringResource(R.string.history_search_hint)) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("history_search_input")
-                )
-            }
-
-            // Type filter chips + optional per-box chips
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HistoryFilter.entries.forEach { option ->
-                            FilterChip(
-                                selected = filter == option,
-                                onClick = {
-                                    onFilterChange(option)
-                                    if (option == HistoryFilter.SCOOPS) onBoxFilterChange(null)
-                                },
-                                label = { Text(option.label) },
-                                modifier = Modifier.testTag("history_filter_${option.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                    if (filter != HistoryFilter.SCOOPS && boxes.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            boxes.forEach { box ->
-                                FilterChip(
-                                    selected = selectedBoxId == box.id,
-                                    onClick = {
-                                        onBoxFilterChange(if (selectedBoxId == box.id) null else box.id)
-                                    },
-                                    label = { Text(box.name) },
-                                    leadingIcon = {
-                                        Icon(
-                                            boxIconVector(box.iconKey),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Empty state or grouped timeline
-            if (entries.isEmpty()) {
-                item {
-                    val isFiltered = searchQuery.isNotBlank() || filter != HistoryFilter.ALL || selectedBoxId != null
-                    EmptyHistoryState(isFiltered = isFiltered)
-                }
-            } else {
-                grouped.forEach { (dateIso, dayEntries) ->
-                    item(key = "header_$dateIso") {
-                        Text(
-                            text = DateUtils.formatDisplayDate(dateIso),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                        )
-                    }
-                    items(
-                        items = dayEntries,
-                        key = { it.uniqueKey }
-                    ) { entry ->
-                        HistoryEntryCard(
-                            entry = entry,
-                            onClick = { onEntryClick(entry) }
-                        )
-                    }
-                }
-            }
+            litterHistoryItems(
+                entries = entries,
+                boxes = boxes,
+                filter = filter,
+                selectedBoxId = selectedBoxId,
+                searchQuery = searchQuery,
+                currentStreak = currentStreak,
+                monthScoopCount = monthScoopCount,
+                onFilterChange = onFilterChange,
+                onBoxFilterChange = onBoxFilterChange,
+                onSearchChange = onSearchChange,
+                onEntryClick = onEntryClick
+            )
         }
 
         ExtendedFloatingActionButton(
@@ -251,6 +116,163 @@ fun HistoryScreen(
                 .padding(20.dp)
                 .testTag("add_past_log_fab")
         )
+    }
+}
+
+fun LazyListScope.litterHistoryItems(
+    entries: List<HistoryEntry>,
+    boxes: List<LitterBox>,
+    filter: HistoryFilter,
+    selectedBoxId: Long?,
+    searchQuery: String,
+    currentStreak: Int,
+    monthScoopCount: Int,
+    onFilterChange: (HistoryFilter) -> Unit,
+    onBoxFilterChange: (Long?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onEntryClick: (HistoryEntry) -> Unit
+) {
+    val grouped = entries.groupBy { it.localDateIso }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.history_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "${entries.size} matching entries",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    item {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MiniStatCard(
+                value = "${currentStreak}d",
+                label = "Streak",
+                modifier = Modifier.weight(1f)
+            )
+            MiniStatCard(
+                value = "$monthScoopCount",
+                label = "This month",
+                modifier = Modifier.weight(1f)
+            )
+            MiniStatCard(
+                value = "${entries.count { it is HistoryEntry.DeepClean }}",
+                label = "Deep cleans",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    item {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            placeholder = { Text(stringResource(R.string.history_search_hint)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("history_search_input")
+        )
+    }
+
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HistoryFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = {
+                            onFilterChange(option)
+                            if (option == HistoryFilter.SCOOPS) onBoxFilterChange(null)
+                        },
+                        label = { Text(option.label) },
+                        modifier = Modifier.testTag("history_filter_${option.name.lowercase()}")
+                    )
+                }
+            }
+
+            if (filter != HistoryFilter.SCOOPS && boxes.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    boxes.forEach { box ->
+                        FilterChip(
+                            selected = selectedBoxId == box.id,
+                            onClick = {
+                                onBoxFilterChange(if (selectedBoxId == box.id) null else box.id)
+                            },
+                            label = { Text(box.name) },
+                            leadingIcon = {
+                                Icon(
+                                    boxIconVector(box.iconKey),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (entries.isEmpty()) {
+        item {
+            val isFiltered = searchQuery.isNotBlank() || filter != HistoryFilter.ALL || selectedBoxId != null
+            EmptyHistoryState(isFiltered = isFiltered)
+        }
+    } else {
+        grouped.forEach { (dateIso, dayEntries) ->
+            item(key = "header_$dateIso") {
+                Text(
+                    text = DateUtils.formatDisplayDate(dateIso),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                )
+            }
+            items(
+                items = dayEntries,
+                key = { it.uniqueKey }
+            ) { entry ->
+                HistoryEntryCard(
+                    entry = entry,
+                    onClick = { onEntryClick(entry) }
+                )
+            }
+        }
     }
 }
 
