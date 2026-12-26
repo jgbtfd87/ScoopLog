@@ -3,20 +3,28 @@ package com.example.drawer
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 
 object DrawerActions {
+    private var flashlightOn = false
     fun copyText(context: Context, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Keith", text))
@@ -36,7 +44,7 @@ object DrawerActions {
             else -> context.packageManager.getLaunchIntentForPackage(packageName)
         } ?: return false
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return start(context, launch).also { if (it) RecentsStore.remember(context, packageName) }
+        return start(context, launch)
     }
 
     fun openDrawerSettings(context: Context) {
@@ -55,10 +63,28 @@ object DrawerActions {
             return
         }
         service.captureScreen { bitmap ->
-            val ok = bitmap != null && saveBitmap(context, bitmap, "keith-screenshot")
-            toast(context, if (ok) "Screenshot saved" else "Screenshot failed")
-            onDone(ok)
+            if (bitmap == null) {
+                toast(context, "Screenshot failed")
+                onDone(false)
+                return@captureScreen
+            }
+            onDone(deliverCapture(context, bitmap, CaptureKind.SCREENSHOT, "keith-screenshot"))
         }
+    }
+
+    fun snip(context: Context, bitmap: Bitmap): Boolean {
+        return deliverCapture(context, bitmap, CaptureKind.SNIP, "keith-snip")
+    }
+
+    fun crop(bitmap: Bitmap, rect: Rect): Bitmap? {
+        val left = rect.left.coerceIn(0, bitmap.width - 1)
+        val top = rect.top.coerceIn(0, bitmap.height - 1)
+        val right = rect.right.coerceIn(left + 1, bitmap.width)
+        val bottom = rect.bottom.coerceIn(top + 1, bitmap.height)
+        val width = right - left
+        val height = bottom - top
+        if (width < 8 || height < 8) return null
+        return Bitmap.createBitmap(bitmap, left, top, width, height)
     }
 
     fun captureForPicker(onDone: (Bitmap?) -> Unit) {
@@ -96,9 +122,82 @@ object DrawerActions {
         return true
     }
 
-    fun openCurrentAppInfo(context: Context) {
-        val pkg = DrawerAccessibilityService.instance?.foregroundPackage()
-        if (pkg.isNullOrBlank() || pkg == context.packageName) {
+    fun toggleFlashlight(context: Context) {
+        val camera = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = camera.cameraIdList.firstOrNull { cameraId ->
+            camera.getCameraCharacteristics(cameraId)
+                .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        }
+        if (id == null) {
+            toast(context, "Flashlight not found")
+            return
+        }
+        flashlightOn = !flashlightOn
+        try {
+            camera.setTorchMode(id, flashlightOn)
+            toast(context, if (flashlightOn) "Flashlight on" else "Flashlight off")
+        } catch (_: Exception) {
+            flashlightOn = false
+            toast(context, "Allow Keith to use the camera for flashlight")
+        }
+    }
+
+    fun cycleBrightness(context: Context) {
+        if (!Settings.System.canWrite(context)) {
+            toast(context, "Allow Keith to modify system settings")
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            return
+        }
+        val current = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        val next = when {
+            current < 64 -> 96
+            current < 128 -> 160
+            current < 200 -> 255
+            else -> 48
+        }
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, next)
+        toast(context, "Brightness ${((next / 255f) * 100).toInt()}%")
+    }
+
+    fun showVolume(context: Context) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            AudioManager.ADJUST_SAME,
+            AudioManager.FLAG_SHOW_UI
+        )
+    }
+
+    fun openWifiSettings(context: Context) {
+        start(context, Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun openBluetoothSettings(context: Context) {
+        start(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun openDndSettings(context: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= 28) {
+            Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)
+        } else {
+            Intent(Settings.ACTION_SOUND_SETTINGS)
+        }
+        start(context, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun currentUserPackage(context: Context): String? {
+        return DrawerAccessibilityService.instance?.currentUserPackage()
+    }
+
+    fun forceStopCurrentApp(context: Context, packageName: String?, relaunch: Boolean) {
+        val pkg = packageName?.takeIf { ForceStopTarget.isStoppable(it, context.packageName) }
+        if (pkg == null) {
             toast(context, "No current app")
             return
         }
@@ -106,54 +205,144 @@ object DrawerActions {
             data = Uri.parse("package:$pkg")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        start(context, intent)
-    }
-
-    fun restartCurrentApp(context: Context) {
-        val pkg = DrawerAccessibilityService.instance?.foregroundPackage()
-        if (pkg.isNullOrBlank() || pkg == context.packageName) {
-            toast(context, "No current app")
+        if (!start(context, intent)) {
+            toast(context, "Could not stop app")
             return
         }
-        launchPackage(context, pkg)
+        pollForceStop(context.applicationContext, pkg, relaunch, attempt = 0, clickedStop = false)
+    }
+
+    private fun pollForceStop(
+        context: Context,
+        packageName: String,
+        relaunch: Boolean,
+        attempt: Int,
+        clickedStop: Boolean
+    ) {
+        val service = DrawerAccessibilityService.instance
+        if (service == null) {
+            toast(context, "Could not stop app")
+            return
+        }
+        if (!clickedStop) {
+            val enabled = service.viewIdEnabled(FORCE_STOP_BUTTON_ID)
+            if (enabled == true && service.clickViewId(FORCE_STOP_BUTTON_ID)) {
+                forceStopHandler.postDelayed({
+                    pollForceStop(context, packageName, relaunch, attempt + 1, clickedStop = true)
+                }, 220)
+                return
+            }
+            if (enabled == false) {
+                finishForceStop(context, packageName, relaunch, stopped = false)
+                return
+            }
+        } else if (service.clickViewId(FORCE_STOP_OK_ID) || service.clickLabeled("OK")) {
+            forceStopHandler.postDelayed({
+                finishForceStop(context, packageName, relaunch, stopped = true)
+            }, 280)
+            return
+        }
+        if (attempt >= 16) {
+            toast(context, "Could not stop app")
+            return
+        }
+        forceStopHandler.postDelayed({
+            pollForceStop(context, packageName, relaunch, attempt + 1, clickedStop)
+        }, 220)
+    }
+
+    private fun finishForceStop(
+        context: Context,
+        packageName: String,
+        relaunch: Boolean,
+        stopped: Boolean
+    ) {
+        if (relaunch) {
+            forceStopHandler.postDelayed({
+                if (!launchPackage(context, packageName)) toast(context, "Could not reopen app")
+            }, 350)
+            return
+        }
+        home()
+        toast(context, if (stopped) "App stopped" else "App already stopped")
     }
 
     fun openAiSelect(context: Context) {
-        val candidates = listOf(
-            "com.samsung.android.app.smartcapture",
-            "com.samsung.android.app.cocktailbarservice"
-        )
-        val launched = candidates.any { launchIfPresent(context, it) }
-        if (!launched) screenshot(context) {}
+        val intent = Intent("com.sec.spen.smartselect.SMART_SELECT_PLUS_SERVICE").apply {
+            setClassName(
+                "com.samsung.android.app.smartcapture",
+                "com.samsung.android.app.smartcapture.aiassist.controller.AiAssistSmartSelectActivity"
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (!start(context, intent)) toast(context, "AI Select not found")
     }
 
     fun openScreenRecorder(context: Context) {
-        val launched = launchIfPresent(context, "com.samsung.android.app.screenrecorder") ||
-            start(context, Intent("android.media.action.SCREEN_RECORDER").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        if (!launched) toast(context, "Screen recorder not found")
+        if (ScreenRecordService.running) {
+            ScreenRecordService.stop(context)
+            return
+        }
+        val intent = Intent(context, ScreenRecordPermissionActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (!start(context, intent)) toast(context, "Could not start Keith recorder")
+    }
+
+    fun openQrScanner(context: Context) {
+        val intent = Intent(context, QrScanActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (!start(context, intent)) toast(context, "QR scanner unavailable")
+    }
+
+    fun openQrUrl(context: Context, raw: String, packageName: String? = null): Boolean {
+        val uri = QrPayload.openableUri(raw) ?: return false
+        val view = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!packageName.isNullOrBlank()) {
+            return start(context, Intent(view).setPackage(packageName))
+        }
+        val isWeb = QrPayload.webUri(raw) != null
+        if (!isWeb) return start(context, view)
+        return when (QrStore.urlLaunch(context)) {
+            QrUrlLaunch.CHROME -> {
+                val chrome = Intent(view).setPackage("com.android.chrome")
+                if (start(context, chrome)) true
+                else {
+                    toast(context, "Chrome not found, using default browser")
+                    start(context, view)
+                }
+            }
+            QrUrlLaunch.DEFAULT -> start(context, view)
+            QrUrlLaunch.ASK -> start(
+                context,
+                Intent.createChooser(view, "Open QR link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     fun openLens(context: Context) {
-        val lens = Intent(Intent.ACTION_VIEW, Uri.parse("google://lens")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (!start(context, lens)) {
-            start(
-                context,
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+        if (lensPresent(context) && start(context, lensIntent())) return
+        start(
+            context,
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    internal fun lensIntent(): Intent {
+        return Intent(Intent.ACTION_MAIN).apply {
+            setClassName(LENS_PACKAGE, LENS_ACTIVITY)
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 
-    fun openSongSearch(context: Context) {
-        val search = Intent(MediaStore.INTENT_ACTION_MEDIA_SEARCH).apply {
-            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (!start(context, search)) {
-            start(
-                context,
-                Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", "what's this song")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+    internal fun lensPresent(context: Context): Boolean {
+        return try {
+            context.packageManager.getActivityInfo(ComponentName(LENS_PACKAGE, LENS_ACTIVITY), 0)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -204,7 +393,28 @@ object DrawerActions {
         )
     }
 
-    fun saveBitmap(context: Context, bitmap: Bitmap, prefix: String): Boolean {
+    fun deliverCapture(context: Context, bitmap: Bitmap, kind: CaptureKind, prefix: String): Boolean {
+        val toggles = CaptureStore.toggles(context, kind)
+        if (!toggles.save && !toggles.copy) {
+            toast(context, "Turn on Save or Clipboard")
+            return false
+        }
+        val savedUri = if (toggles.save) saveBitmap(context, bitmap, prefix) else null
+        val copyUri = savedUri ?: if (toggles.copy) cacheUri(context, bitmap, prefix) else null
+        val copied = toggles.copy && copyUri != null && copyImage(context, copyUri)
+        val saved = toggles.save && savedUri != null
+        val label = if (kind == CaptureKind.SNIP) "Snip" else "Screenshot"
+        val message = when {
+            saved && copied -> "$label saved and copied"
+            saved -> "$label saved"
+            copied -> "$label copied"
+            else -> "$label failed"
+        }
+        toast(context, message)
+        return saved || copied
+    }
+
+    fun saveBitmap(context: Context, bitmap: Bitmap, prefix: String): Uri? {
         return try {
             val dir = File(context.getExternalFilesDir(null), "captures").apply { mkdirs() }
             val file = File(dir, "$prefix-${System.currentTimeMillis()}.png")
@@ -212,6 +422,7 @@ object DrawerActions {
             val values = android.content.ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Keith")
             }
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             if (uri != null) {
@@ -219,18 +430,30 @@ object DrawerActions {
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
                 }
             }
-            true
+            uri
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
-    fun appLabel(context: Context, packageName: String): String {
+    private fun cacheUri(context: Context, bitmap: Bitmap, prefix: String): Uri? {
         return try {
-            val info = context.packageManager.getApplicationInfo(packageName, 0)
-            context.packageManager.getApplicationLabel(info).toString()
+            val dir = File(context.cacheDir, "captures").apply { mkdirs() }
+            val file = File(dir, "$prefix-${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FileProvider.getUriForFile(context, "${context.packageName}.captures", file)
         } catch (_: Exception) {
-            packageName.substringAfterLast('.')
+            null
+        }
+    }
+
+    private fun copyImage(context: Context, uri: Uri): Boolean {
+        return try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Keith", uri))
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -260,4 +483,10 @@ object DrawerActions {
     fun toast(context: Context, message: String) {
         Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
     }
+
+    internal const val LENS_PACKAGE = "com.google.ar.lens"
+    internal const val LENS_ACTIVITY = "com.google.vr.apps.ornament.app.lens.LensLauncherActivity"
+    private const val FORCE_STOP_BUTTON_ID = "com.android.settings:id/forcestop_button"
+    private const val FORCE_STOP_OK_ID = "android:id/button1"
+    private val forceStopHandler = Handler(Looper.getMainLooper())
 }

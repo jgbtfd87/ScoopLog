@@ -20,7 +20,6 @@ class DrawerStoresTest {
         context = ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("keith_drawer_clipboard", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("keith_drawer_notes", Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences("keith_drawer_recents", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -47,16 +46,5 @@ class DrawerStoresTest {
         assertEquals(1, listed.size)
         assertEquals("door code 12", listed.first().text)
         assertTrue(listed.first().pinned)
-    }
-
-    @Test
-    fun recentsRememberLatestPackageFirst() {
-        RecentsStore.remember(context, "com.aistudio.boards.kxmrvq")
-        RecentsStore.remember(context, "com.aistudio.cadence.mxbqkp")
-        RecentsStore.remember(context, "com.aistudio.boards.kxmrvq")
-        assertEquals(
-            listOf("com.aistudio.boards.kxmrvq", "com.aistudio.cadence.mxbqkp"),
-            RecentsStore.list(context)
-        )
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.drawer.DrawerHome
 import com.example.drawer.DrawerStatus
 import com.example.drawer.OverlayHost
 import com.example.ui.components.cardHairlineBorder
@@ -56,6 +58,7 @@ fun ComingSoonScreen(
     var writeSettingsGranted by remember { mutableStateOf(DrawerStatus.canWriteSettings(context)) }
     var drawerEnabled by remember { mutableStateOf(DrawerStatus.isEnabled(context)) }
     var drawerRunning by remember { mutableStateOf(OverlayHost.isRunning()) }
+    var itemsDrawer by remember { mutableStateOf<DrawerHome?>(null) }
 
     fun refresh() {
         overlayGranted = DrawerStatus.canDrawOverlays(context)
@@ -75,6 +78,20 @@ fun ComingSoonScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         refresh()
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BackHandler(enabled = itemsDrawer != null) {
+        itemsDrawer = null
+    }
+
+    val openDrawer = itemsDrawer
+    if (openDrawer != null) {
+        DrawerItemsSettingsPage(
+            home = openDrawer,
+            onBack = { itemsDrawer = null },
+            modifier = modifier.testTag("drawer_items_page")
+        )
+        return
     }
 
     LazyColumn(
@@ -160,29 +177,37 @@ fun ComingSoonScreen(
             }
         }
 
-        item {
-            StatusCard(
-                label = stringResource(R.string.drawer_overlay_label),
-                ok = overlayGranted
-            )
+        if (!overlayGranted) {
+            item {
+                StatusCard(
+                    label = stringResource(R.string.drawer_overlay_label),
+                    ok = false
+                )
+            }
         }
-        item {
-            StatusCard(
-                label = stringResource(R.string.drawer_accessibility_label),
-                ok = accessibilityGranted
-            )
+        if (!accessibilityGranted) {
+            item {
+                StatusCard(
+                    label = stringResource(R.string.drawer_accessibility_label),
+                    ok = false
+                )
+            }
         }
-        item {
-            StatusCard(
-                label = stringResource(R.string.drawer_running_label),
-                ok = drawerRunning
-            )
+        if (!drawerRunning) {
+            item {
+                StatusCard(
+                    label = stringResource(R.string.drawer_running_label),
+                    ok = false
+                )
+            }
         }
-        item {
-            StatusCard(
-                label = stringResource(R.string.drawer_write_settings_label),
-                ok = writeSettingsGranted
-            )
+        if (!writeSettingsGranted) {
+            item {
+                StatusCard(
+                    label = stringResource(R.string.drawer_write_settings_label),
+                    ok = false
+                )
+            }
         }
 
         if (!overlayGranted) {
@@ -239,6 +264,8 @@ fun ComingSoonScreen(
                 }
             }
         }
+
+        item { DrawerSettingsCards(onOpenDrawerItems = { itemsDrawer = it }) }
 
         item {
             Button(

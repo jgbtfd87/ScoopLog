@@ -189,27 +189,3 @@ object NotesStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
-object RecentsStore {
-    private const val PREFS = "keith_drawer_recents"
-    private const val KEY_ITEMS = "items"
-    private const val LIMIT = 8
-
-    fun remember(context: Context, packageName: String) {
-        if (packageName.isBlank() || packageName == context.packageName) return
-        val items = list(context).toMutableList()
-        items.remove(packageName)
-        items.add(0, packageName)
-        prefs(context).edit().putString(KEY_ITEMS, items.take(LIMIT).joinToString("\n")).apply()
-    }
-
-    fun list(context: Context): List<String> {
-        return prefs(context).getString(KEY_ITEMS, "")
-            .orEmpty()
-            .split('\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-    }
-
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-}

@@ -26,11 +26,11 @@
     <string name="page_job_coming_soon">Drawer settings</string>
     <string name="coming_soon_subtitle">Needed drawer options live here</string>
     <string name="coming_soon_title">Drawer settings</string>
-    <string name="coming_soon_body">Pull inward from the left edge for the drawer. Long-press the left edge for the pie. Actions, Clipboard, and Notes now live on that panel. Screenshot, Text Pick, and Color use Keith accessibility.</string>
+    <string name="coming_soon_body">Tap or pull the left-edge handle to open the drawer. Vertical scrolls stay with the app. Long-press the handle for the pie. Choose which actions appear, and set Screenshot and Snip Save and Copy, on this page.</string>
     <string name="drawer_write_settings_label">Modify system settings</string>
     <string name="drawer_grant_write_settings">Allow rotate and similar actions</string>
     <string name="drawer_enabled_title">Drawer on</string>
-    <string name="drawer_enabled_sub">Left-edge handle over other apps</string>
+    <string name="drawer_enabled_sub">Handles and gestures over other apps</string>
     <string name="drawer_overlay_label">Draw over other apps</string>
     <string name="drawer_accessibility_label">Accessibility service</string>
     <string name="drawer_running_label">Edge drawer running</string>
